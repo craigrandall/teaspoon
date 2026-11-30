@@ -8,7 +8,7 @@ informed: n/a — single-developer project
 
 # Export naming, collisions, and path budgets
 
-*Status history: proposed 2026-10-04 (drafted from the M4a rules, the M4b-2 implementation, and the M4b-3 / M4c results); accepted 2026-10-04 by the owner. Acceptance records the decision; the items listed under Confirmation as not yet confirmed remain open. Amended 2026-11-09 (release v0.1.41, accepted by the owner): `~` is replaced by `_` in every name, and the determinism claim is qualified by the output root's length (see the amendment below). Evidence updated 2026-11-11 from the export of `crkb.pst` (no change to the decision).*
+*Status history: proposed 2026-10-04 (drafted from the M4a rules, the M4b-2 implementation, and the M4b-3 / M4c results); accepted 2026-10-04 by the owner. Acceptance records the decision; the items listed under Confirmation as not yet confirmed remain open. Amended 2026-11-09 (release v0.1.41, accepted by the owner): `~` is replaced by `_` in every name, and the determinism claim is qualified by the output root's length (see the amendment below). Evidence updated 2026-11-11 from the export of `crkb.pst` (no change to the decision). Evidence updated 2026-11-23 (release v0.1.46): the names that triggered the `~` rule were the PST's own 8.3 aliases, which the planner now replaces with the long names read from the attachment objects (see "Update, 2026-11-23" below; no change to the decision).*
 
 ## Context and Problem Statement
 
@@ -102,6 +102,14 @@ Rule N3 replaces `~` with `_` and flags the name `tilde_replaced`, in every name
 ### Update, 2026-11-11: the large PST
 
 `crkb.pst` (6,508 messages, 7,016 attachments) was exported with the code of release v0.1.41 to `C:\o.crkb` and to `C:\p.crkb` (both 14 units). The rule fired in 663 of the 6,508 `metadata.json` files (`tilde_replaced`, a count of files), no name on disk contains `~`, and read-back found 0 mismatches in a fresh export, a repeat, and a fresh export at the second root. The tree hash is the same at both roots (`a34f1d6cb2e7703df16fa6f929fbb09e39f48ae6a85004763afa06e517c4ac93`, roots of the same length), across 791 collision groups (the tester has 2). This is evidence for the amendment on real data. It is not evidence for the mechanism: the code before the amendment was not run on this PST, so the failure the rule prevents was not reproduced, and the short-name experiment (`dir /x`, `fsutil 8dot3name query`) has not been run; the plan recommends skipping it unless a mismatch appears.
+
+### Update, 2026-11-23: the names behind the rule
+
+The attachment-name study (see the [attachment ADR](attachment-extraction-streaming-copy-and-records.md), decision 17) showed what the `~` names were. Every name that contained a tilde on `crkb.pst` (1,287 of the 7,016 attachment names, in 653 messages) had the shape of an 8.3 alias (`SCREEN~1.JPG`): the planner was naming the files after the short name in the PST's attachment table, not after the attachment's real name. The same holds for the two tester names that started the amendment (`202301~1` and `Screen~1`, whose real names are `20230124_135414.jpg` and `Screenshot_20230114-190529_Twitter.jpg`). From release v0.1.46 the real name is read from the attachment object when the table has none, so those names no longer reach the rule: with the real names, 1 of the 7,016 attachment names on `crkb.pst` still contains a `~` (a real name, replaced by the rule) and none is alias-shaped.
+
+The rule stays: a real name can contain `~` (`image~1.png` is as valid as any other), and the loss it prevents does not depend on where the name came from. What this update changes is the reading of the evidence: the 663 messages in which the rule fired on `crkb.pst` included 653 with an alias-shaped attachment name, so the firings were mostly aliases and not user-chosen names, and the mechanism claimed above is still not shown by an experiment (`dir /x`, `fsutil 8dot3name query`); the plan still recommends skipping it unless a mismatch appears.
+
+Real names are also longer than aliases, and item 3's worst-case reservation shrinks the attachment stems first and then the message name. On `crkb.pst` that shortened and renamed 12 of the 6,508 message directories (the same subjects), and the longest planned relative path rose from 236 to 241 units, inside the budget with 0 gate violations. Exports at the same root length remain byte-identical.
 
 ### Root length and reproducibility
 

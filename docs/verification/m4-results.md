@@ -1362,3 +1362,86 @@ Plan decision 18, widened from `compressed-rtf` and `cfb` to the four crates who
 | `crkb.pst` | not run | (the 0.1.44 hash is `99cd2e584ebad15c7c2fe8b2303cf6c7ae4e6f06052a9b0f61f284c4a11f7ef2`) |
 
 **Open after this release.** M4g and Q11, which is next; decision 19 and decision 21 (an independent count of `crkb.pst` and Outlook's reading of all of it, by mounting the exact exported file); an ANSI refusal fixture; non-ASCII `PT_STRING8` data; decisions 12, 13, 14, and 15; an owner review of a decoded Arabic message; the pages of a plain-text `PT_STRING8` body (with the ANSI work); the BSD-3-Clause notice for a distributed binary; the temporary spike module.
+
+## v0.1.46: PST attachment names from the attachment object
+
+Plan decision 22 (the owner, 2026-11-22, as recommended). All figures are counts the owner ran and reported; nothing here carries a name, a path, or a subject from the real mailbox. Commits: `b051c55` (the spike), `c31aa64` (the fix), `43cf74f` (the bump to 0.1.46), after tag `v0.1.45` (`3a05a8b`).
+
+### The name spike (2026-11-22, `--spike-attachments`, counts only)
+
+The spike reads every attachment object, as the P4c spike did, and compares the name the planner takes from the attachment table with the long, short, and display names stored on the object. The planner's name is the table's long-name column when the row has a value, else the short-name column's, blank being no name.
+
+| Count | `tsp-tester.pst` | `crkb.pst` |
+|---|---|---|
+| attachment rows | 84 | 7,016 |
+| attachment tables (with a long-name column) | 28 (9) | 2,854 (464) |
+| rows in tables with a long-name column | 13 | 1,294 |
+| table long name present / short name present | 12 / 81 | 1,294 / 6,982 |
+| planner's name: alias shape / other / none | 18 / 63 / 3 | 1,287 / 5,713 / 16 |
+| attachment objects read | 78 | 7,016 |
+| object long name present (alias-shaped) | 78 (0) | 7,016 (0) |
+| object short name present | 78 | 6,982 |
+| object display name present, equal to the long name | 69, 69 | 3,477, 3,477 |
+| alias equals the object's short name | 18 of 18 | 1,287 of 1,287 |
+| alias extension equals the long name's / differs | 18 / 0 | 1,268 / 19 |
+| alias, object long name differs | 18 | 1,287 |
+| planner none, object long name present | 0 (3 embedded: object unreadable) | 16 |
+| other, object long name differs | 1 | 2,907 |
+| other, object long name same | 59 | 2,806 |
+| other, object unreadable (by-value 1, OLE 2) | 3 | 0 |
+| opening alias rows: rows, ms, payload bytes | 18, 65, 10,145,078 | 1,287, 4,083, 1,696,978,773 |
+| opening other rows: rows, ms, payload bytes | 66, 39, 15,147,980 | 5,729, 9,847, 4,294,098,436 |
+
+Elapsed 23.6 s and a peak working set of 90 MB for the whole `crkb.pst` spike on a warm cache (the run of 2026-11-06 took 116.0 s with hashing and a cold cache). The tester's one "other, differs" row is the PNG whose table name is `2019-03-.png` (an eight-character truncation without a tilde) against the object's long name `2019-03-12 original colored text and highlighting within an email msg.png`. The tester's JPG was exported as `Screen_1 (02).jpg` where Outlook saved it as `Screenshot_20230114-190529_Twitter.jpg`.
+
+What it shows. The attachment objects hold the real name for every attachment read; the table holds it only for the 1,294 of 7,016 rows in tables with a long-name column. For 4,210 of 7,016 rows (60%) the planned name was not the attachment's name: 1,287 8.3 aliases, 2,907 other truncated short forms, and 16 missing. What it does not show: that a table's long name equals the object's (the cross-tab does not separate those rows; the tester's 12 are equal, `crkb.pst`'s 1,294 are not itemized).
+
+### Before and after the fix (2026-11-23, `Cargo.toml` 0.1.45, equal-length roots)
+
+Exports of the same PST made with the build before the fix and with the fix applied, at roots of the same length, compared by a counts-only script outside the crate that matches messages by PST node ID.
+
+| | `tsp-tester.pst` | `crkb.pst` |
+|---|---|---|
+| names from objects / object without long name / object unreadable | 66 / 0 / 1 | 5,722 / 0 / 0 |
+| `plan_max_relative_path_units` before, after | 228, 228 | 236, 241 |
+| `plan_gate_violations` | 0 | 0 |
+| files written, read-back mismatches | 269, 0 | 28,222, 0 |
+| messages matched / renamed message directories | 60 / 0 | 6,508 / 12 |
+| names changed / unchanged | 19 / 65 | 4,210 / 2,806 |
+| changed from alias shape / other / empty | 18 / 1 / 0 | 1,287 / 2,907 / 16 |
+| changed names consistent with the old stem (non-empty old) | 19 of 19 | 4,194 of 4,194 |
+| alias-shaped names after | 0 | 0 |
+| names with a tilde after | 0 | 1 |
+| attachment size, SHA-256, method, status, reason, content ID, inline flag equal | all | all (7,016) |
+| `metadata.json` equal apart from attachment names (and a renamed directory) | 60 | 6,508 |
+| `body` objects and body files identical | all | all |
+| `message.md` identical / differing only on attachment lines / other | 60 / 0 / 0 | 5,790 / 718 / 0 |
+| `folder.json` equal after mapping the renames | 11 of 11 | 36 of 36 |
+| `export_tree_sha256` after the fix, at 0.1.45 | `8821fd47…3355` | `13d36bc9…f56d` |
+
+The 12 renamed message directories on `crkb.pst` all keep their subject, are now marked `truncated`, and are shorter (9 were already truncated before): real names are longer than aliases, and the worst-case reservation of the naming ADR (item 3) shrinks the attachment stems first and then the message name. The consistency check reduces both names to lower-case letters and digits and asks whether the old stem, without any `~N`, is a prefix of the new name; a first version of the check that did not reduce them reported 63 exceptions, all of them spaces and punctuation that an 8.3 alias drops. One changed name is shorter than the old one (still consistent with its stem); it was not examined.
+
+The tester's JPG now carries the name Outlook saved it under, and its seven identical PNG copies carry the full name in five and path-budget-shortened forms in two.
+
+### The duplicate-message study (outside the crate, counts only)
+
+Run on the exports above (558 groups of messages sharing an Internet message ID, 1,254 messages; the strict hash of the M4g proposal with `body.txt` left out whenever an HTML or RTF original is kept): 458 groups identical before the fix and 533 after, 100 split before and 25 after. The fix united exactly the 75 groups that had an attachment-name difference (55 with nothing else different, 20 that also differed in the presence of a plain-text body). The 25 that remain differ in content: HTML in 19 groups (12 by size, 6 only by digest, 1 by which forms are present; within them 2 also differ in the attachment count, 1 in a content ID, and 1 in attachment order), and the other 6 in headers or importance only (4) or in the attachment count only (2). This is evidence for the M4g decision, not part of this release.
+
+### The 0.1.46 build (2026-11-24)
+
+| | value |
+|---|---|
+| tests | 480 pass (474 plus 6 for the name choice); fmt, check, clippy, and the release build clean; CI passed for each commit |
+| `.msg` corpus (a root of 12 units) | `export_tree_sha256=7ee4552901a3243dfcf51bcebd0897109bd59e9ea748580b5738c566e2241633`, 217 files, 0 read-back mismatches |
+| tester, two roots of 25 units | `1e8f5dae6dc2b57cb3e1bd552cce7d6568ebd4c3336b87340cda0af981541a5e` at both; a repeat export writes 0 files (269 unchanged) with the same hash |
+| `crkb.pst`, two roots of 17 units | `2df882e884af1c2d3d2539273c4022018f82a257419e5e8c0cc3f859bea536cd` at both; 28,222 files; names from objects 5,722, 0, 0; `plan_max_relative_path_units` 241; `plan_gate_violations` 0; 0 read-back mismatches |
+| `crkb.pst` dry run | `plan_entries_total` 13,559, longest relative path 241, 0 gate violations, `source_attachment_names_*` 5,722, 0, 0: equal to the export's counters |
+| password leak check on the `crkb.pst` log | 0 |
+
+The tester's dry run, run at 0.1.45 on the same build, also equals its export (154 entries, 60 messages, 84 attachment files, longest relative path 228, 0 gate violations, names 66, 0, 1).
+
+### What this does and does not show
+
+It shows that a PST attachment's name is now the attachment's own name wherever the object reads, on the two PSTs available, with nothing else in the archive changed apart from what a longer name must change. It does not show: that a table's long name always equals the object's; the time a dry run of a large PST now takes (planning reads each affected attachment once more); names of embedded-message, OLE, and by-reference attachments (their objects do not read, and the tester's three embedded rows keep a fallback name); an ANSI PST (table names only); a file-by-file comparison of the `.msg` corpus with the 0.1.45 export (the `.msg` path is untouched and the hash differs by the version string as far as these runs show); `verify-split.ps1` with this build; or Outlook's own names for the `crkb.pst` attachments beyond the tester's JPG and PNG.
+
+**Open after this release.** M4g (next); decisions 19 and 21; an ANSI refusal fixture; the BSD-3-Clause notice for a distributed binary; the temporary spike module, now also carrying the name study.
