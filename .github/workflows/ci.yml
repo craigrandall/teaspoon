@@ -54,3 +54,21 @@ jobs:
 
       - name: Build release binary
         run: cargo build --release --locked
+
+  docs:
+    # No Rust: the documentation checks in tools/ (links, crate version named, README budget, ADR rules,
+    # module table). A green run does not prove that prose is accurate.
+    name: Documentation gates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Documentation checks
+        run: python3 tools/docs_check.py
+
+      - name: ADR checks
+        run: python3 tools/adr_check.py
+
+      - name: Module table is current
+        run: python3 tools/gen_module_table.py --check
