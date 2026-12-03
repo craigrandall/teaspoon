@@ -1,12 +1,14 @@
 ---
 status: "accepted"
-date: 2026-08-29
+date: 2026-11-30
 decision-makers: Craig
 consulted: Claude (Anthropic), ChatGPT
 informed: n/a — single-developer project
 ---
 
 # Deterministic Markdown archive
+
+*Status history: accepted 2026-08-29 (the date in this ADR's front matter; the repository's first commit is 2026-08-31, so git holds no earlier state). Cross-references added 2026-10-04 and 2026-10-18 (links only; see More Information). Confirmation added 2026-11-30 (no change to the decision).*
 
 ## Context and Problem Statement
 
@@ -61,6 +63,23 @@ Markdown.
   directories for a large mailbox, which is less compact than a flat file
   or database, though this is judged acceptable given the durability and
   browsability goals.
+
+### Confirmation
+
+Added 2026-11-30; the decision is unchanged.
+
+- Layout: every export writes one folder per message holding `message.md` and `metadata.json`,
+  with an `attachments/` subfolder for extracted attachments. The file rules are in
+  [archive-file-contract-and-schema-evolution.md](archive-file-contract-and-schema-evolution.md), and
+  a worked example is in [`docs/examples/m4c-example-archive.md`](../docs/examples/m4c-example-archive.md).
+- Determinism: golden files in `tests/golden/` pin the exact bytes of `message.md` and
+  `metadata.json` and run in CI; an export prints a tree hash (`export_tree_sha256`) and reads back
+  everything it wrote. The measured baselines are in
+  [docs/verification/m4-results.md](../docs/verification/m4-results.md).
+- Qualification: two exports of one input are byte-identical only for the same tool version and
+  for output roots of the same length. The planner shortens names to fit the path budget, which is
+  taken from the root, and the root `folder.json` records the tool version (see
+  [export-naming-collisions-and-path-budgets.md](export-naming-collisions-and-path-budgets.md)).
 
 ## More Information
 

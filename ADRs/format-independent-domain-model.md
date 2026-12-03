@@ -1,12 +1,14 @@
 ---
 status: "accepted"
-date: 2026-08-29
+date: 2026-11-30
 decision-makers: Craig
 consulted: Claude (Anthropic), ChatGPT
 informed: n/a — single-developer project
 ---
 
 # Format-independent Outlook domain model
+
+*Status history: accepted 2026-08-29 (the date in this ADR's front matter; the repository's first commit is 2026-08-31, so git holds no earlier state). Confirmation updated 2026-11-30: the normalized model now exists (no change to the decision).*
 
 ## Context and Problem Statement
 
@@ -60,11 +62,22 @@ MSG adapter (M2) more disruptive to add than if the boundary is drawn now.
 
 ### Confirmation
 
-**Not yet confirmed.** The normalized `OutlookItem` model does not exist in
-the code yet; both adapters currently produce privacy-safe diagnostic
-counters, not normalized items.
+**Confirmed in part (updated 2026-11-30).** The normalized model exists. It is `MessageContent` in
+`src/model.rs` (this ADR called it `OutlookItem`; that name appears nowhere in the code): pure data
+with no adapter types. The `.msg` reader (`src/source_msg.rs`) and the PST export
+(`src/pst_export.rs`) both fill it, and the archive renderer (`src/archive.rs`) reads it. The raw
+property bag and the named properties are not in the model yet; the header of `src/model.rs` says
+they join it at M4g, because a field nothing fills would be dead code. Until then the driver
+"preserve raw and unknown properties" is met by recording loss, not by keeping a raw bag.
 
-What the evidence does show:
+The test this ADR set, whether the MSG adapter can feed the same model as the PST adapter, is met in
+that both fill one model. The record does not show whether adding the PST adapter required changes
+to the renderer.
+
+The rest of this section was written in 2026-09, before the model existed, and is kept as the
+record of what was known then.
+
+What the evidence did show:
 
 - The PST diagnostic (M1) is written against the `outlook-pst` crate's
   `Message`/`Folder` abstractions rather than raw PST byte structures, and
@@ -80,12 +93,10 @@ What the evidence does show:
   resolved named properties) are the raw material a normalized model would
   be built from.
 
-That is convergence in the diagnostics, not proof of the decision. The real
-test is unchanged: whether the MSG adapter can feed the *same* normalized
-model as the PST adapter, without changes to the M4 Markdown/archive
-engine. That confirmation is still outstanding, and it is now unblocked on
-the MSG side, since the custom parser is the production path (see
-[custom-MS-OXMSG-parser-grad-to-prod-msg-path.md](custom-MS-OXMSG-parser-grad-to-prod-msg-path.md)).
+That was convergence in the diagnostics, not proof of the decision. The custom parser is the
+production `.msg` path (see
+[custom-MS-OXMSG-parser-grad-to-prod-msg-path.md](custom-MS-OXMSG-parser-grad-to-prod-msg-path.md)),
+and the model described at the top of this section supplied the proof.
 
 ## More Information
 

@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-10-12
+date: 2026-10-13
 decision-makers: Craig
 consulted: Claude (Anthropic)
 informed: n/a — single-developer project

@@ -1,0 +1,42 @@
+# Status
+
+The state at tag `v0.1.46` (`Cargo.toml` 0.1.46). This page states only what holds today: a later release replaces the sentence it corrects. What is not shown, and the limits, are in [limitations.md](limitations.md); the history is in [../CHANGELOG.md](../CHANGELOG.md) and, release by release, in [history/status-by-milestone.md](history/status-by-milestone.md); the evidence is in [verification/m4-results.md](verification/m4-results.md).
+
+## Stages
+
+| Stage | State |
+|---|---|
+| M0 architecture and research baseline | established; the 16 ADRs in [ADRs](../ADRs/_README.md) are all accepted |
+| M1 PST feasibility spike | complete, within the public API of `outlook-pst` v1.2.0 |
+| M2 MSG ingestion spike | complete |
+| M3 MSG value extraction and default-path graduation | complete; the in-house MS-OXMSG parser is the default `.msg` path |
+| M4 normalized model and deterministic Markdown archive | in progress; the code is at `v0.1.46` |
+| M4g metadata stage | planned (see [the plan](plans/m4-plan.md)); the field-level schemas stay drafts (`schema_version` `0.1-draft`) until it |
+
+## What works
+
+- **Inventory.** `tsp <input>` prints counts and structural facts for a `.pst`, a `.msg`, or a directory of `.msg` files (scanned non-recursively), never message content.
+- **Dry run.** `--dry-run` plans an export: the naming, collision, and path-budget census. Nothing is written.
+- **Export.** `tsp <input> --out <dir>` writes the Markdown archive for `.msg` input and for a Unicode `.pst` through one lazy, staged, streamed exporter: a `folder.json` per folder; per message a directory with `message.md`, `metadata.json`, the original body forms, and the by-value attachments; a root `folder.json` that marks the archive as created by `tsp`. It plans names with the planner and refuses a plan that breaks a gate, refuses a target that `tsp` did not create, asks before replacing files it generated earlier (or needs `--overwrite`), reads everything back, and prints counts only. A PST export records node IDs, the provider UID, and entry IDs.
+- **Bodies.** `message.md` holds the body converted to Markdown: the native HTML, else the HTML recovered from the RTF (in-house MS-OXRTFEX de-encapsulation, `src/rtf_deencap.rs`), else the plain text in a code fence. The conversion uses `htmd` 0.5.4 in default mode. Each original body form that exists is kept byte for byte as `body.html`, `body.rtf`, or `body.txt`, with its size and SHA-256 in `metadata.json`, and the `body` object records the source, the converter, the preprocessing, the `cid:` references, and the formatting loss.
+- **Code pages.** `PT_STRING8` text, HTML, and RTF decode through 31 Microsoft code pages (`encoding_rs`, `src/codepage.rs`, pinned `=0.8.35`); Windows-1252, ISO-8859-1, US-ASCII, and UTF-8 are in-house. Bytes that cannot be decoded become U+FFFD and are counted in bytes. `body.decoding` records the code pages in effect and those with replaced bytes.
+- **Envelope.** The sender, the "on behalf of" identity, the To, Cc, and Bcc recipients, the date, importance, sensitivity, the conversation fields, and the transport headers are shown as a header list in `message.md` and recorded in the `envelope` object of `metadata.json`: for `.msg` input since M4d, for a PST since `v0.1.44` (recipients keep the table's order; a recipient row that cannot be read is counted and the export goes on).
+- **Attachments.** Each by-value attachment is copied in chunks of 256 KiB to `attachments/<planned name>` and hashed as it is written, so memory does not grow with its size. Each is recorded in the `attachments` array of `metadata.json` with its method, status, and reason (extracted, not extracted with a reason, or failed with a reason) and an `inline` marker. A `cid:` link in `message.md` is rewritten to the extracted file when exactly one extracted attachment of the message has that content ID; any other link stays as written and is counted. For `.msg` input an embedded message is written as a nested message folder under `<message>/attachments/<name>/`: three levels in full, and a message at the next level gets only a `metadata.json` that says it was not expanded (`embedded_depth_capped`).
+- **PST attachment names.** A PST attachment's name is the long name in the attachment table when it has one, else the long name stored on the attachment object (by-value attachments; `src/pst_names.rs`).
+- **Password-protected PST.** A PST that carries a password is refused unless the password is in `TSP_PST_PASSWORD` and verifies (ASCII passwords only); a refusal prints nothing and exits with status 2. The check is policy, not protection: the data can be read without the password.
+- **Verification.** `--verify`, `--verify-envelope`, `--verify-deencap`, `--verify-bodies`, and `--verify-attachments` compare the `.msg` side with `msg_parser` and print counts only. `msg_parser` is the oracle only: no default path calls it, there is no runtime fallback flag, and it stays a normal (non-dev) dependency because these harnesses ship in the binary. The PST envelope was compared with Classic Outlook's own reading, with scripts outside the crate (see [../tools/README.md](../tools/README.md)).
+- **Containment.** Every call into `outlook-pst` that can panic on a corrupt PST is contained and counted; `outlook-pst` is pinned `=1.2.0`.
+
+## Not exported yet
+
+OLE objects and by-reference attachments (recorded as not extracted, with a reason), the remaining message properties (recorded as `other_properties_not_preserved`), and, for a PST, embedded messages and OLE objects (the crate cannot read them).
+
+## Decided and not built
+
+- The content hash of the identity ADR is not written by any code.
+- The naming ADR's rule L4 steps 4 and 5 (flattening over-budget folder chains; a hash-based last-resort name) and its opt-in `--long-paths` and `--max-relative-path N` are not implemented.
+- The temporary spike modes (`--spike-attachments`, `--spike-hash-file`, `--spike-names-file`) are still in the binary (`src/spike_pst_attachments.rs`) and are not contained.
+
+## What the evidence is
+
+The `.msg` side is verified against `msg_parser`, the only oracle, on one 29-file corpus (34 messages with its subdirectories); the differences found were adjudicated against Microsoft's specifications. The PST side ran on `tsp-tester.pst` (60 messages) and one protected 6.5 GB PST (6,508 messages); no comparison against an independent open-source PST implementation has been run. Two exports of one input are byte-identical only for the same tool version and output roots of the same length. [limitations.md](limitations.md) lists what each run did not show.

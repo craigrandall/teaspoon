@@ -1,12 +1,14 @@
 ---
 status: "accepted"
-date: 2026-08-29
+date: 2026-11-30
 decision-makers: Craig
 consulted: Claude (Anthropic), ChatGPT
 informed: n/a — single-developer project
 ---
 
 # Loss-aware normalized representation
+
+*Status history: accepted 2026-08-29 (the date in this ADR's front matter; the repository's first commit is 2026-08-31, so git holds no earlier state). Confirmation updated 2026-11-30: attachment extraction and per-item records now exist (no change to the decision).*
 
 ## Context and Problem Statement
 
@@ -64,9 +66,10 @@ failed.
 ### Confirmation
 
 The diagnostics follow this decision at the counter level on both adapters.
-What does not exist yet is the per-item complete / partial / failed status
-vocabulary in a normalized model: today the loss accounting is aggregate
-counters in the privacy-safe inventory, not a per-item record.
+When this was written (2026-09) the per-item complete / partial / failed status
+vocabulary in a normalized model did not exist yet: the loss accounting was aggregate
+counters in the privacy-safe inventory, not a per-item record. The update at the end of this
+section records what exists now.
 
 PST side (M1): unreadable `PidTagMessageClass` values are counted as
 `message_class_read_errors` rather than silently dropped, and P2's
@@ -102,8 +105,12 @@ all read 0, with a single `structural_gate_violations` total. The full
 `--verify` also prints the privacy-safe structural breakdown, so a
 violation can be triaged from the same run.
 
-Attachment content extraction and the per-item status vocabulary will need
-to extend this same pattern once implemented.
+*Updated 2026-11-30 (no change to the decision).* Attachment extraction is implemented (see
+[attachment-extraction-streaming-copy-and-records.md](attachment-extraction-streaming-copy-and-records.md)),
+and the export now records loss per item: every `metadata.json` carries a `body.loss` list (a
+reason and a count per entry) and, for each attachment, a `method`, a `status` and a `reason`; an
+attachment that is not extracted is recorded as such. What is still open is the vocabulary: the
+status and reason values are not a closed list yet, and the schema freeze (M4g) closes it.
 
 ## More Information
 

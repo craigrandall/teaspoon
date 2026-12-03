@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-10-31
+date: 2026-11-15
 decision-makers: Craig Randall (project owner)
 consulted: none
 informed: none

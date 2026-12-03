@@ -1,12 +1,14 @@
 ---
 status: "accepted"
-date: 2026-08-29
+date: 2026-11-17
 decision-makers: Craig
 consulted: Claude (Anthropic), ChatGPT
 informed: n/a — single-developer project
 ---
 
 # Independent differential verification
+
+*Status history: accepted 2026-08-29 (the date in this ADR's front matter; the repository's first commit is 2026-08-31, so git holds no earlier state). Evidence was added later: git records commits that touched this ADR on 2026-09-29 and 2026-10-20, and the text records the PST envelope compared with Classic Outlook on 2026-11-17 (release `v0.1.44`).*
 
 ## Context and Problem Statement
 
