@@ -11,7 +11,7 @@ The state at tag `v0.1.46` (`Cargo.toml` 0.1.46). This page states only what hol
 | M2 MSG ingestion spike | complete |
 | M3 MSG value extraction and default-path graduation | complete; the in-house MS-OXMSG parser is the default `.msg` path |
 | M4 normalized model and deterministic Markdown archive | in progress; the code is at `v0.1.46` |
-| M4g metadata stage | planned (see [the plan](plans/m4-plan.md)); the field-level schemas stay drafts (`schema_version` `0.1-draft`) until it |
+| M4g metadata stage | decided (the accepted [schema freeze ADR](../ADRs/archive-schema-freeze-closed-lists-and-content-identity.md)) and not implemented; the proposed schema is [archive-schema-1.md](schema/archive-schema-1.md); until it ships the field-level schemas stay drafts (`schema_version` `0.1-draft`); see [the plan](plans/m4-plan.md) |
 
 ## What works
 
@@ -33,7 +33,7 @@ OLE objects and by-reference attachments (recorded as not extracted, with a reas
 
 ## Decided and not built
 
-- The content hash of the identity ADR is not written by any code.
+- The content hash (decided in the [schema freeze ADR](../ADRs/archive-schema-freeze-closed-lists-and-content-identity.md)) is not written by any code.
 - The naming ADR's rule L4 steps 4 and 5 (flattening over-budget folder chains; a hash-based last-resort name) and its opt-in `--long-paths` and `--max-relative-path N` are not implemented.
 - The temporary spike modes (`--spike-attachments`, `--spike-hash-file`, `--spike-names-file`) are still in the binary (`src/spike_pst_attachments.rs`) and are not contained.
 

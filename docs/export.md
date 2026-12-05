@@ -48,6 +48,8 @@ A worked example, with the draft file contents, is in `docs/examples/m4c-example
 
 ## Output format
 
+The format below is the `0.1-draft` schema that `tsp` writes today. The schema proposed for `1.0`, not implemented yet, is [schema/archive-schema-1.md](schema/archive-schema-1.md).
+
 Reports are `key=value` lines (plus grouped `key field=value` lines for per-class / per-scope breakdowns). Keys are a **stable output vocabulary**: they are unchanged across versions so that outputs from different versions and modes can be diffed mechanically. The default `.msg` report is identical in shape to the report the `msg_parser`-based default produced before M3f, with one deliberate extra key (`attachments_data_stream_missing`, a custom-path-only anomaly signal; 0 on the verification corpus). The `--dry-run` report adds its own `plan_*`, `source_*`, and `folder_identity_*` keys, an export prints `export_*` keys (target state, preflight counts, consent, result, files written, plain bodies by kind, the body source used, the original body files kept, the formatting loss by reason, the `cid:` references, the attachments extracted and not extracted and their bytes, read-back mismatches, tree hash), and `--verify-envelope` prints per-field `*_match`/`*_mismatch` counts, `*_match_both` / `*_match_email_address_only` / `*_match_smtp_only` tallies for emails, and `*_present_total` counts.
 
 The PST diagnostic and both dry-run reports print one more key since v0.1.39, `pst_password=`: `none` (an unprotected PST), `verified` (the password in `TSP_PST_PASSWORD` matched), or `not_applicable` (a `.msg` dry run). It is the first line of the PST diagnostic and follows `input_kind` in a dry run; a refused run prints no report at all.

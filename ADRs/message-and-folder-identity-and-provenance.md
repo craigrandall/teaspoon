@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-10-04
+date: 2026-12-04
 decision-makers: Craig
 consulted: Claude (Anthropic)
 informed: n/a — single-developer project
@@ -8,7 +8,7 @@ informed: n/a — single-developer project
 
 # Message and folder identity and provenance
 
-*Status history: proposed 2026-10-04; accepted 2026-10-04 by the owner. Acceptance records the decision, not the work: part of it is not yet implemented (see Confirmation).*
+*Status history: proposed 2026-10-04; accepted 2026-10-04 by the owner. Acceptance records the decision, not the work: part of it is not yet implemented (see Confirmation). Partly superseded 2026-12-04 by the [schema freeze ADR](archive-schema-freeze-closed-lists-and-content-identity.md) (accepted 2026-11-21): its decisions 4 and 5 replace point 5 (content identity and `identical_to`); points 1 to 4 and 6 stand. Confirmation updated 2026-12-04: the PST identifiers have been written since release `v0.1.41`.*
 
 ## Context and Problem Statement
 
@@ -51,7 +51,7 @@ Chosen option: "A", because no single available identifier is both always presen
 
 * Evidence so far: on the PST fixture a node ID and an entry ID were both readable for all 11 folders walked and none were unavailable (`folder_identity_*` counts, M4b-3). Duplicate and missing Internet message IDs were counted (4 and 20 duplicates; 0 missing in both).
 * Implemented in M4c (draft schemas): `.msg` provenance in `metadata.json` (`source_file`, `internet_message_id`) and the root `folder.json` (`source` with kind, name, size, optional SHA-256). Archive-level source identity (point 6) and its refusal rule are implemented and tested.
-* **Not yet implemented:** recording folder identifiers in `folder.json` and PST message identifiers in `metadata.json` (waits for the PST export, M4i, and the schema work, M4g); the content hash and `identical_to` (Q11, M4g). Until then points 2, 3, and 5 are decisions without code.
+* Implemented since M4i drop A (release `v0.1.41`): folder identifiers (node ID, provider UID, entry ID) in `folder.json` and PST message identifiers (node ID, provider UID) in `metadata.json`, both as `pst_identity`. **Not yet implemented:** the content hash, now decided in the [schema freeze ADR](archive-schema-freeze-closed-lists-and-content-identity.md); until then the content identity is a decision without code. Not recorded: the parent node ID and original path of point 2, and the `folder_identity_fallback` flag.
 * Not yet confirmed: that the node-ID-derived identifiers are present across other producers; the fallback ordering has never been exercised on real data.
 
 ## Pros and Cons of the Options

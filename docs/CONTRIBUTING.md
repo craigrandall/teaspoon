@@ -83,6 +83,7 @@ Each fact has one home; every other document links to it.
 | Why a decision was made, and the alternatives rejected | `ADRs/` (the rules are in `ADRs/_README.md`) |
 | What works today and what does not | `docs/status.md` and `docs/limitations.md`, current state only |
 | What changed in each release | `CHANGELOG.md`, one line per tag |
+| The archive file format and its closed lists | [`docs/schema/archive-schema-1.md`](schema/archive-schema-1.md) once it is in force; until then [`docs/export.md`](export.md), Output format |
 | Run results and measurements | `docs/verification/`, once, with the inputs they depend on |
 | Plan, open decisions, sequencing | `docs/plans/` (`m4-plan.md`); entries older than the newest move to `m4-plan-history.md` |
 | Superseded narrative, kept verbatim and not edited | `docs/history/` (the plan's own history is `docs/plans/m4-plan-history.md`) |

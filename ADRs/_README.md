@@ -55,6 +55,8 @@ gets the new status and one status-history line, and its text is otherwise
 left alone. An outcome that differs from what was written goes in
 Confirmation, not in an extra section.
 
+**Partial supersession.** When a new ADR changes only some points of an older one, the new ADR names the points it supersedes. The older ADR keeps its status (`accepted`), gets one dated status-history line that says it is partly superseded and links the new ADR, and its `date` moves to that line; its text is otherwise left alone. `tools/adr_check.py` checks that the linked ADR exists.
+
 **Evidence stays out of the ADR.** Run logs, result tables, and hashes
 belong in `docs/verification/`. Confirmation says whether the evidence
 meets the decision and links to it.

@@ -1,6 +1,6 @@
 ---
 status: "accepted"
-date: 2026-11-15
+date: 2026-12-04
 decision-makers: Craig
 consulted: Claude (Anthropic)
 informed: n/a — single-developer project
@@ -8,7 +8,7 @@ informed: n/a — single-developer project
 
 # Archive file contract and schema evolution
 
-*Status history: proposed 2026-10-04; accepted 2026-10-04 by the owner. Amended 2026-10-18 (M4f-1; proposed, counts as accepted when the owner commits it): files that are byte copies of source content (the kept body files and the extracted attachments) are exempt from file rules 1 and 2, as the [body ADR](body-selection-original-bodies-and-formatting-loss.md) already decided for the body files (see the exemption after rule 8), and rule 6 is now partly met for attachments (see Confirmation). This ADR decides the rules every archive file must follow and how the formats may change; it does **not** freeze the field-level schemas, which stay drafts (`0.1-draft`) until the metadata stage (M4g) has settled what they must carry. Amended 2026-11-09 (release v0.1.41; accepted by the owner): the byte-identical claim holds for output roots of the same length, not for any two directories (see "Determinism and the output root" after the exemption). Amended 2026-11-15 (release `v0.1.43`): the `body` object gains `decoding` (an additive change to a draft schema; [body ADR](body-selection-original-bodies-and-formatting-loss.md), decision 10), and the root-length dependence was shown again on `crkb.pst` (see the same section).*
+*Status history: proposed 2026-10-04; accepted 2026-10-04 by the owner. Amended 2026-10-18 (M4f-1; proposed, counts as accepted when the owner commits it): files that are byte copies of source content (the kept body files and the extracted attachments) are exempt from file rules 1 and 2, as the [body ADR](body-selection-original-bodies-and-formatting-loss.md) already decided for the body files (see the exemption after rule 8), and rule 6 is now partly met for attachments (see Confirmation). This ADR decides the rules every archive file must follow and how the formats may change; it does **not** freeze the field-level schemas, which stay drafts (`0.1-draft`) until the metadata stage (M4g) has settled what they must carry. Amended 2026-11-09 (release v0.1.41; accepted by the owner): the byte-identical claim holds for output roots of the same length, not for any two directories (see "Determinism and the output root" after the exemption). Amended 2026-11-15 (release `v0.1.43`): the `body` object gains `decoding` (an additive change to a draft schema; [body ADR](body-selection-original-bodies-and-formatting-loss.md), decision 10), and the root-length dependence was shown again on `crkb.pst` (see the same section). Partly superseded 2026-12-04 by the [schema freeze ADR](archive-schema-freeze-closed-lists-and-content-identity.md) (accepted 2026-11-21): its decisions 1 to 3 replace rule 5, rule 6, and the evolution policy below; everything else in this ADR stands.*
 
 ## Context and Problem Statement
 
