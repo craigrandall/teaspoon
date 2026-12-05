@@ -18,6 +18,8 @@ Rules taken from ADRs/_README.md:
      (the 16 ADRs accepted before 2026-11-30)                     FAIL / INFO
   R6 front-matter date is not older than the latest dated line in
      the status history under the title (ADRs/_README.md)         FAIL
+  R8 a status history that says "partly superseded" links an ADR
+     file that exists (partial supersession, ADRs/_README.md)      FAIL
   R7 the ADR lists at least 2 considered options (qualification c) FAIL
 """
 import pathlib
@@ -114,6 +116,10 @@ for p in adr_files:
         later = sorted(d for d in set(re.findall(r"\b(20\d\d-\d\d-\d\d)\b", body)) if d > fm["date"])
         if later:
             add("WARN", f, f"R6 no Status history, but the text carries dates after its front-matter date {fm['date']} (latest {later[-1]}): edited in place without a dated note?")
+    for sup_at in re.finditer(r"(?i)partly superseded|superseded in part", region):
+        nxt_link = re.match(r"[^\[]*\[[^\]]*\]\(([\w\-]+\.md)\)", region[sup_at.end():])
+        if not (nxt_link and repo.has("ADRs/" + nxt_link.group(1))):
+            add("FAIL", f, "R8 says partly superseded but the next link is not an existing ADR file")
     extra = [h for h in h2 if h not in TEMPLATE_H2]
     if extra:
         add("WARN", f, f"R4 non-template section(s) after acceptance: {'; '.join(e[:48] for e in extra)}")
