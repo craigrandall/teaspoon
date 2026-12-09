@@ -45,3 +45,4 @@
 | `verify_bodies.rs` | Content-preservation check (`--verify-bodies`, M4e-2c): does the Markdown the export writes keep every visible word of the HTML it was converted from, in order? |
 | `verify_deencap.rs` | De-encapsulation differential verification (`--verify-deencap`, M4e-1): the HTML the in-house MS-OXRTFEX de-encapsulation recovers, compared with `msg_parser`'s `html_from_rtf()` for the same `.msg` files. |
 | `verify_envelope.rs` | Envelope differential verification (`--verify-envelope`, M4d): the envelope the export extracts, compared field by field with `msg_parser` for the same `.msg` files. |
+| `vocab.rs` | Every closed list of the archive format, in one place. |

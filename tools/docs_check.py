@@ -36,7 +36,7 @@ SKIP_PREFIXES = ("tests/golden/",)      # exported-archive fixtures, not documen
 # (file, link) pairs that are examples inside documents, not links
 IGNORE_LINKS = {("docs/examples/m4c-example-archive.md", "attachments/logo.png")}
 # paths that are named on purpose before they exist (planned documents)
-PLANNED_PATHS: set = {"src/vocab.rs"}     # M4g-1 adds it; remove this entry when it exists
+PLANNED_PATHS: set = set()
 
 root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".")
 repo = Repo(root)

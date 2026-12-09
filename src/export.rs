@@ -39,9 +39,8 @@ use sha2::{Digest, Sha256};
 use crate::archive::{
     ATTACHMENT_EXTRACTED, ATTACHMENT_FAILED, ATTACHMENT_NOT_EXTRACTED, AttachmentRecord,
     BODY_HTML_NAME, BODY_RTF_NAME, BODY_TXT_NAME, BodyOutcome, ChildRecord, FOLDER_JSON_NAME,
-    FolderMetadata, KIND_ARCHIVE_ROOT, NameRecord, RootCounts, RootRecord, RootSpec,
-    STATUS_COMPLETE, STATUS_INCOMPLETE, SourceRecord, TOOL_NAME, adjustment_names, method_label,
-    to_json,
+    FolderMetadata, KIND_ARCHIVE_ROOT, NameRecord, RootCounts, RootRecord, RootSpec, ScopeRecord,
+    SourceRecord, TOOL_NAME, adjustment_names, method_label, to_json,
 };
 use crate::body::{BodySource, LossReason};
 use crate::dry_run::{SourceKind, classify_source, input_leaf_name, root_stem, root_units};
@@ -63,6 +62,7 @@ use crate::stage::{
     Disposition, STAGING_TAIL_UNITS, SourceFailure, StagedFile, Stager, StreamOutcome, hash_file,
     hex, join_path,
 };
+use crate::vocab::{EXPORT_STATE_FINISHED, EXPORT_STATE_IN_PROGRESS};
 
 mod nested;
 
@@ -219,6 +219,8 @@ pub(crate) struct ExportReport {
     /// Source files or directory entries that could not be opened or read and are therefore not
     /// in the export (directory input; a single unopenable file is an error instead).
     source_open_errors: usize,
+    /// Associated items the PST walk skipped; written to the root `counts`.
+    associated_items_skipped: usize,
     /// Directories not entered because they lie below the directory depth cap.
     source_directories_beyond_depth_cap: usize,
     plan_entries_total: usize,
@@ -787,11 +789,12 @@ fn stage_archive(
         }
     }
 
+    let scope = ScopeRecord::for_source(source.kind);
     let mut root = RootSpec {
         record: RootRecord {
             tool: TOOL_NAME,
             tool_version: env!("CARGO_PKG_VERSION"),
-            status: STATUS_COMPLETE,
+            export_state: EXPORT_STATE_FINISHED,
             source,
             max_path_units_allowed: policy.max_path_units,
             planned_longest_relative_path_units: plan
@@ -802,9 +805,12 @@ fn stage_archive(
                 folders: plan.counters.folders,
                 messages: plan.counters.messages,
                 attachments_extracted: 0,
-                attachments_not_extracted: plan.counters.attachment_files,
+                attachment_files_not_written: plan.counters.attachment_files,
+                embedded_messages_extracted: 0,
                 embedded_messages_not_extracted: plan.counters.embedded_messages,
+                associated_items_skipped: report.associated_items_skipped,
             },
+            scope,
         },
         children: children.remove(&Vec::new()).unwrap_or_default(),
     };
@@ -894,12 +900,13 @@ fn stage_archive(
         .embedded_messages
         .saturating_sub(report.embedded_messages_extracted);
     root.record.counts.attachments_extracted = report.attachments_extracted;
-    root.record.counts.attachments_not_extracted = report.attachments_not_extracted;
+    root.record.counts.attachment_files_not_written = report.attachments_not_extracted;
+    root.record.counts.embedded_messages_extracted = report.embedded_messages_extracted;
     root.record.counts.embedded_messages_not_extracted = report.embedded_messages_not_extracted;
 
     stager.add(
         vec![FOLDER_JSON_NAME.to_string()],
-        root.render(STATUS_COMPLETE)?.as_bytes(),
+        root.render(EXPORT_STATE_FINISHED)?.as_bytes(),
     )?;
     report.folder_files += 1;
     stager.finish();
@@ -1113,6 +1120,7 @@ pub(crate) fn run_export(
         pst_password: census.pst_password.map(|outcome| outcome.key()),
         root_units: policy.root_units,
         source_open_errors: census.open_errors,
+        associated_items_skipped: census.associated_items_skipped,
         source_directories_beyond_depth_cap: census.directories_beyond_depth_cap,
         pst_names_from_object: census.attachment_names_from_object,
         pst_names_object_without_long_name: census.attachment_names_object_without_long_name,
@@ -1230,7 +1238,7 @@ pub(crate) fn run_export(
         return Ok(ExportStatus::Refused);
     }
 
-    let incomplete_root = root.render(STATUS_INCOMPLETE)?;
+    let incomplete_root = root.render(EXPORT_STATE_IN_PROGRESS)?;
     let (written, unchanged) = stager.commit(
         &root_dir,
         incomplete_root.as_bytes(),
@@ -1541,7 +1549,7 @@ mod tests {
         let root: serde_json::Value =
             serde_json::from_slice(&files["m/folder.json"]).expect("root is JSON");
         assert_eq!(root["kind"], "archive_root");
-        assert_eq!(root["root"]["status"], "complete");
+        assert_eq!(root["root"]["export_state"], "finished");
         assert_eq!(root["root"]["tool"], "teaspoon");
         assert_eq!(root["root"]["source"]["kind"], "msg_file");
         assert_eq!(root["root"]["source"]["name"], "m.msg");
@@ -1705,7 +1713,7 @@ mod tests {
         assert_eq!(meta["attachments"][0]["reason"], "data_stream_missing");
         assert_eq!(meta["attachments"][0]["name"]["original"], "report.pdf");
         let root: serde_json::Value = serde_json::from_slice(&files["a/folder.json"]).unwrap();
-        assert_eq!(root["root"]["counts"]["attachments_not_extracted"], 1);
+        assert_eq!(root["root"]["counts"]["attachment_files_not_written"], 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1777,13 +1785,11 @@ mod tests {
         assert_eq!(records[2]["bytes"], 0);
         assert_eq!(records[2]["sha256"], hex(Sha256::digest(b"")));
         assert_eq!(meta["attachments_not_extracted"], 0);
-        assert_eq!(
-            meta["status_reasons"],
-            serde_json::json!(["other_properties_not_preserved"])
-        );
+        assert_eq!(meta["status_reasons"], serde_json::json!([]));
+        assert_eq!(meta["status"], "complete");
         let root: serde_json::Value = serde_json::from_slice(&files["a/folder.json"]).unwrap();
         assert_eq!(root["root"]["counts"]["attachments_extracted"], 3);
-        assert_eq!(root["root"]["counts"]["attachments_not_extracted"], 0);
+        assert_eq!(root["root"]["counts"]["attachment_files_not_written"], 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1895,7 +1901,7 @@ mod tests {
         );
         let root: serde_json::Value = serde_json::from_slice(&files["x/folder.json"]).unwrap();
         assert_eq!(root["root"]["counts"]["attachments_extracted"], 1);
-        assert_eq!(root["root"]["counts"]["attachments_not_extracted"], 3);
+        assert_eq!(root["root"]["counts"]["attachment_files_not_written"], 3);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1953,10 +1959,8 @@ mod tests {
         assert_eq!(body["originals"][0]["sha256"].as_str().unwrap().len(), 64);
         assert_eq!(body["originals"][1]["file"], "body.txt");
         assert_eq!(body["loss"], serde_json::json!([]));
-        assert_eq!(
-            meta["status_reasons"],
-            serde_json::json!(["other_properties_not_preserved"])
-        );
+        assert_eq!(meta["status_reasons"], serde_json::json!([]));
+        assert_eq!(meta["status"], "complete");
 
         // Deterministic, including the converter thread.
         let again = dir.join("again");

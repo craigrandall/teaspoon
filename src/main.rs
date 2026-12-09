@@ -41,6 +41,7 @@ mod verify_attachments;
 mod verify_bodies;
 mod verify_deencap;
 mod verify_envelope;
+mod vocab;
 
 use std::io::IsTerminal;
 

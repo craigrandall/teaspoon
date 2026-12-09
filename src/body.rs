@@ -81,9 +81,7 @@ pub(crate) struct Selection {
     pub(crate) plain_text: Option<String>,
     /// An RTF existed and was not used (and no HTML was selected).
     pub(crate) rtf_not_converted: bool,
-    /// The kind of the RTF, when the message has one. Read by tests; the export records the RTF
-    /// kind when M4g settles the status vocabulary.
-    #[allow(dead_code)]
+    /// The kind of the RTF, when the message has one; recorded as `body.rtf_kind`.
     pub(crate) rtf_kind: Option<RtfKind>,
     /// A non-empty RTF existed and could not be decompressed (recorded as loss).
     pub(crate) rtf_decompression_failed: bool,
@@ -827,6 +825,8 @@ pub(crate) struct Rendered {
     /// The code pages the converted HTML was decoded under; `None` when no HTML was converted
     /// (a plain-text body, no body, or a failed conversion).
     pub(crate) decoding: Option<Decoding>,
+    /// The kind of the message's RTF, when it has one (recorded as `body.rtf_kind`).
+    pub(crate) rtf_kind: Option<RtfKind>,
 }
 
 fn push_loss(loss: &mut Vec<Loss>, reason: LossReason, count: u64) {
@@ -868,6 +868,7 @@ pub(crate) fn render_with(
         );
         return Rendered {
             source: selection.source,
+            rtf_kind: selection.rtf_kind,
             markdown: None,
             plain_text: match selection.source {
                 BodySource::PlainText => selection.plain_text.clone(),
@@ -891,6 +892,7 @@ pub(crate) fn render_with(
         );
         let plain_text = selection.plain_text.clone();
         return Rendered {
+            rtf_kind: selection.rtf_kind,
             source: if plain_text.is_some() {
                 BodySource::PlainText
             } else {
@@ -922,6 +924,7 @@ pub(crate) fn render_with(
     );
     Rendered {
         source: selection.source,
+        rtf_kind: selection.rtf_kind,
         markdown: Some(markdown),
         plain_text: None,
         preprocessing: applied.labels(padding_runs > 0),
@@ -1166,6 +1169,7 @@ mod tests {
         assert_eq!(selection.plain_text.as_deref(), Some("p"));
         assert!(!selection.rtf_not_converted);
         assert_eq!(selection.rtf_kind, Some(RtfKind::EncapsulatedHtml));
+        assert_eq!(render_body(&selection).rtf_kind, selection.rtf_kind);
     }
 
     #[test]

@@ -495,15 +495,12 @@ mod tests {
         assert!(record["reason"].is_null());
         assert!(record["bytes"].is_null() && record["sha256"].is_null());
         assert_eq!(outer_meta["attachments_not_extracted"], 0);
-        assert_eq!(
-            outer_meta["status_reasons"],
-            serde_json::json!(["other_properties_not_preserved"])
-        );
+        assert_eq!(outer_meta["status_reasons"], serde_json::json!([]));
 
         let root = json_of(&files, "m/folder.json");
         assert_eq!(root["root"]["counts"]["messages"], 1);
         assert_eq!(root["root"]["counts"]["attachments_extracted"], 2);
-        assert_eq!(root["root"]["counts"]["attachments_not_extracted"], 0);
+        assert_eq!(root["root"]["counts"]["attachment_files_not_written"], 0);
         assert_eq!(root["root"]["counts"]["embedded_messages_not_extracted"], 0);
         assert_eq!(root["children"].as_array().expect("children").len(), 1);
 

@@ -27,6 +27,9 @@ use crate::shared::{
     ATTACH_METHOD_BY_REFERENCE_RESOLVE, ATTACH_METHOD_BY_VALUE, ATTACH_METHOD_EMBEDDED_MESSAGE,
     ATTACH_METHOD_NONE, ATTACH_METHOD_OLE, run_contained,
 };
+use crate::vocab::{
+    SCOPE_ITEMS_NOT_EXPORTED_PST, SCOPE_PROPERTIES_NOT_PRESERVED, STATUS_COMPLETE, STATUS_PARTIAL,
+};
 
 pub(crate) const SCHEMA_VERSION: &str = "0.1-draft";
 pub(crate) const TOOL_NAME: &str = "teaspoon";
@@ -34,8 +37,6 @@ pub(crate) const FOLDER_JSON_NAME: &str = layout::FOLDER_JSON;
 pub(crate) const MESSAGE_MD_NAME: &str = layout::MESSAGE_MD;
 pub(crate) const METADATA_JSON_NAME: &str = layout::METADATA_JSON;
 pub(crate) const KIND_ARCHIVE_ROOT: &str = "archive_root";
-pub(crate) const STATUS_COMPLETE: &str = "complete";
-pub(crate) const STATUS_INCOMPLETE: &str = "incomplete";
 const UNTITLED: &str = "(no subject)";
 
 /// An attachment's status in `metadata.json`: its data was written to a file.
@@ -137,6 +138,9 @@ pub(crate) struct BodyRecord {
     /// The code pages the converted HTML was decoded under; `null` when no HTML was converted
     /// (source `plain_text` or `none`).
     pub(crate) decoding: Option<DecodingRecord>,
+    /// What the message's RTF is (`encapsulated_html`, `encapsulated_text`, `plain_rtf`, or
+    /// `not_rtf`); `null` when the message has no RTF.
+    pub(crate) rtf_kind: Option<&'static str>,
     /// Kept original files, in the order `body.html`, `body.rtf`, `body.txt`.
     pub(crate) originals: Vec<OriginalRecord>,
     /// `cid:` link destinations in the converted Markdown: how many, how many distinct, and what
@@ -292,20 +296,50 @@ pub(crate) struct RootCounts {
     pub(crate) attachments_extracted: usize,
     /// Planned attachment files not written: not extracted by design, or failed, or inside an
     /// embedded message that was not written (below the depth cap, or unreadable).
-    pub(crate) attachments_not_extracted: usize,
+    pub(crate) attachment_files_not_written: usize,
+    /// Embedded messages written as nested message folders.
+    pub(crate) embedded_messages_extracted: usize,
     pub(crate) embedded_messages_not_extracted: usize,
+    /// Associated items the PST walk skipped (hidden rules and the like); `0` for `.msg` input.
+    pub(crate) associated_items_skipped: usize,
+}
+
+/// What no export keeps or writes, declared once for the whole archive instead of on every
+/// message. Both lists are closed (`vocab`).
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct ScopeRecord {
+    /// Message properties that no export keeps.
+    pub(crate) properties_not_preserved: Vec<&'static str>,
+    /// Items the source holds that no export writes: for a PST, the associated items and everything
+    /// outside the IPM subtree; none for `.msg` input.
+    pub(crate) items_not_exported: Vec<&'static str>,
+}
+
+impl ScopeRecord {
+    /// The scope for a source of this kind (`SourceRecord::kind`).
+    pub(crate) fn for_source(source_kind: &str) -> Self {
+        Self {
+            properties_not_preserved: SCOPE_PROPERTIES_NOT_PRESERVED.to_vec(),
+            items_not_exported: if source_kind == "pst_file" {
+                SCOPE_ITEMS_NOT_EXPORTED_PST.to_vec()
+            } else {
+                Vec::new()
+            },
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub(crate) struct RootRecord {
     pub(crate) tool: &'static str,
     pub(crate) tool_version: &'static str,
-    /// `incomplete` while an export is running (and if it was interrupted), `complete` after.
-    pub(crate) status: &'static str,
+    /// `in_progress` while an export is running (and if it was interrupted), `finished` after.
+    pub(crate) export_state: &'static str,
     pub(crate) source: SourceRecord,
     pub(crate) max_path_units_allowed: usize,
     pub(crate) planned_longest_relative_path_units: usize,
     pub(crate) counts: RootCounts,
+    pub(crate) scope: ScopeRecord,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -360,9 +394,9 @@ pub(crate) struct RootSpec {
 }
 
 impl RootSpec {
-    pub(crate) fn render(&self, status: &'static str) -> Result<String> {
+    pub(crate) fn render(&self, export_state: &'static str) -> Result<String> {
         let mut record = self.record.clone();
-        record.status = status;
+        record.export_state = export_state;
         to_json(&FolderMetadata::archive_root(record, self.children.clone()))
     }
 }
@@ -879,6 +913,7 @@ fn body_record(forms: &BodyForms, outcome: &BodyOutcome) -> BodyRecord {
                 code_pages: decoding.code_pages.iter().copied().collect(),
                 replaced_code_pages: decoding.replaced_code_pages.iter().copied().collect(),
             }),
+        rtf_kind: outcome.rendered.rtf_kind.map(|kind| kind.label()),
         originals: outcome
             .originals
             .iter()
@@ -910,9 +945,10 @@ fn body_record(forms: &BodyForms, outcome: &BodyOutcome) -> BodyRecord {
     }
 }
 
-/// `metadata.json`. The status is always `partial` for now: properties the model does not yet
-/// carry are not preserved (`other_properties_not_preserved`, always listed), and some
-/// attachments may not be extracted; each gap that applies to this message is listed.
+/// `metadata.json`. The status is `complete` when nothing in scope is missing and every normal
+/// output form was produced, and `partial` when `status_reasons` lists a gap: some attachments
+/// may not be extracted, and a formatted body may have fallen back to plain text. What no export
+/// keeps at all is declared once, in the root `folder.json` `scope`, not on each message.
 /// `attachments_not_extracted` is listed when any attachment's status is other than `extracted`
 /// (the per-attachment records say which and why).
 /// `formatted_bodies_not_converted` is listed only when an HTML or RTF form existed and the body
@@ -936,7 +972,7 @@ pub(crate) fn message_metadata(
         .iter()
         .filter(|a| a.status != ATTACHMENT_EXTRACTED)
         .count();
-    let mut status_reasons = vec!["other_properties_not_preserved"];
+    let mut status_reasons: Vec<&'static str> = Vec::new();
     if attachments_not_extracted > 0 {
         status_reasons.push("attachments_not_extracted");
     }
@@ -956,7 +992,11 @@ pub(crate) fn message_metadata(
         envelope: envelope_record(&content.envelope),
         attachments_not_extracted,
         attachments,
-        status: "partial",
+        status: if status_reasons.is_empty() {
+            STATUS_COMPLETE
+        } else {
+            STATUS_PARTIAL
+        },
         status_reasons,
     }
 }
@@ -1217,7 +1257,8 @@ mod tests {
         let converter = meta.body.converter.as_ref().unwrap();
         assert_eq!((converter.name, converter.version), ("htmd", "0.5.4"));
         assert_eq!(meta.body.preprocessing, vec!["style"]);
-        assert_eq!(meta.status_reasons, vec!["other_properties_not_preserved"]);
+        assert!(meta.status_reasons.is_empty());
+        assert_eq!(meta.status, "complete");
     }
 
     #[test]
@@ -1321,7 +1362,6 @@ mod tests {
         assert_eq!(
             meta.status_reasons,
             vec![
-                "other_properties_not_preserved",
                 "attachments_not_extracted",
                 "formatted_bodies_not_converted"
             ]
@@ -1353,7 +1393,8 @@ mod tests {
             records,
         );
         assert_eq!(meta.attachments_not_extracted, 0);
-        assert_eq!(meta.status_reasons, vec!["other_properties_not_preserved"]);
+        assert!(meta.status_reasons.is_empty());
+        assert_eq!(meta.status, "complete");
         let value: serde_json::Value = serde_json::from_str(&to_json(&meta).unwrap()).unwrap();
         assert_eq!(value["attachments"][0]["status"], "extracted");
         assert_eq!(value["attachments"][0]["file"], "a.pdf");
@@ -1635,12 +1676,28 @@ mod tests {
     }
 
     #[test]
-    fn the_root_renders_in_both_statuses_with_the_same_identity() {
+    fn the_scope_lists_what_no_export_keeps_and_what_a_pst_leaves_out() {
+        let msg = ScopeRecord::for_source("msg_file");
+        assert_eq!(
+            msg.properties_not_preserved,
+            ["raw_property_bag", "named_properties"]
+        );
+        assert!(msg.items_not_exported.is_empty());
+        let pst = ScopeRecord::for_source("pst_file");
+        assert_eq!(pst.properties_not_preserved, msg.properties_not_preserved);
+        assert_eq!(
+            pst.items_not_exported,
+            ["associated_items", "outside_ipm_subtree"]
+        );
+    }
+
+    #[test]
+    fn the_root_renders_in_both_states_with_the_same_identity() {
         let spec = RootSpec {
             record: RootRecord {
                 tool: TOOL_NAME,
                 tool_version: "0.0.0",
-                status: STATUS_COMPLETE,
+                export_state: crate::vocab::EXPORT_STATE_FINISHED,
                 source: SourceRecord {
                     kind: "msg_file",
                     name: "m.msg".to_string(),
@@ -1654,19 +1711,22 @@ mod tests {
                     folders: 0,
                     messages: 1,
                     attachments_extracted: 0,
-                    attachments_not_extracted: 0,
+                    attachment_files_not_written: 0,
+                    embedded_messages_extracted: 0,
                     embedded_messages_not_extracted: 0,
+                    associated_items_skipped: 0,
                 },
+                scope: ScopeRecord::for_source("msg_file"),
             },
             children: vec![ChildRecord {
                 kind: "message",
                 directory_name: "Hello World".to_string(),
             }],
         };
-        let done = spec.render(STATUS_COMPLETE).unwrap();
-        let partial = spec.render(STATUS_INCOMPLETE).unwrap();
-        assert!(done.contains("\"status\": \"complete\""));
-        assert!(partial.contains("\"status\": \"incomplete\""));
+        let done = spec.render(crate::vocab::EXPORT_STATE_FINISHED).unwrap();
+        let partial = spec.render(crate::vocab::EXPORT_STATE_IN_PROGRESS).unwrap();
+        assert!(done.contains("\"export_state\": \"finished\""));
+        assert!(partial.contains("\"export_state\": \"in_progress\""));
         assert!(done.contains("\"kind\": \"archive_root\""));
         assert!(partial.contains("\"kind\": \"archive_root\""));
         assert!(done.contains("\"sha256\": null"));
