@@ -4,9 +4,11 @@ What is not exported, what is not shown, and what is not built, at tag `v0.1.46`
 
 ## Not exported
 
-- OLE objects, by-reference attachments, and the remaining message properties are not exported; each is counted or recorded as not extracted (`other_properties_not_preserved` for the properties). Named-property normalization (decoding and resolution verified on the MSG side) feeds nothing yet.
-- For a PST, embedded messages and OLE objects cannot be read: `outlook-pst` v1.2.0 fails with `AttachmentMethodNotFound` (P4c). A PST dry run counts them as `source_embedded_attachments_not_opened` and plans plain attachment files; the PST export records them as not extracted (`embedded_message_unreadable`). Their names stay the attachment table's name, or a fallback name when the table has none.
+- OLE objects, by-reference attachments, and the remaining message properties are not exported; each is counted or recorded as not extracted (the root `scope` says which properties are not preserved). Named-property normalization (decoding and resolution verified on the MSG side) feeds nothing yet.
+- For a PST, embedded messages and OLE objects cannot be read: `outlook-pst` v1.2.0 fails with `AttachmentMethodNotFound` (P4c). A PST dry run counts them as `source_embedded_attachments_not_opened` and plans plain attachment files; the PST export records them as not extracted (`embedded_message_unsupported`). Their names stay the attachment table's name, or a fallback name when the table has none.
 - The diagnostic opens an embedded message one level deep (it reads the nested message class). The export reads up to eight levels and writes three as nested folders; a message at the cap gets a `metadata.json` only.
+- `outlook-pst` 1.2.0 reports a folder table it cannot read as no table, so such a folder looks empty. `tsp` compares each folder's content count and has-subfolders flag with what the tables gave and warns on a shortfall (search folders excluded). The comparison cannot see an unreadable associated-contents table, so `associated_items_skipped` can be too low without notice.
+- The paths that record a PST message as `failed`, or flag its recipients or a body form, have no PST fixture that triggers them; only the `.msg` side is tested. For `.msg` input, `body_form_unreadable` covers only an RTF that will not decompress.
 - Neither M1, M2, nor M3 proves complete extraction fidelity.
 
 ## Decided, not built
@@ -26,7 +28,7 @@ What is not exported, what is not shown, and what is not built, at tag `v0.1.46`
 
 ## Export and memory
 
-- The export replaces files one at a time, not all-or-nothing: an interrupted run leaves the root `folder.json` marked `incomplete`.
+- The export replaces files one at a time, not all-or-nothing: an interrupted run leaves the root `folder.json` with `export_state` `in_progress`.
 - The export holds one message plus a small manifest (about 100 to 150 bytes per file) in memory, not the archive. A whole message's content is still read into memory while it is rendered; attachment bytes are not (they are copied in chunks, one at a time). The manifest is not spilled to disk. Not tried: millions of files in a manifest, tens of thousands of files in the one flat staging directory (1,201 were), thousands of attachments in one archive, and an attachment of gigabyte size (the largest streamed was 200 MB).
 - A repeat export writes every unchanged file to staging before finding it identical (it deletes them again; the shortcut, option E, is not built). This matters more as attachments dominate the archive's bytes. The 300-message synthetic run took about 3.0 s per message against about 1.9 s at 20 and 50 messages; the cause was not measured (disk and antivirus load are the likely reason).
 - The length check against a container's declared length should never fire with `cfb` (a stream reads to its declared length or fails); it guards other sources. A zero-byte by-value attachment is written as an empty file and shows as `bytes: 0`.

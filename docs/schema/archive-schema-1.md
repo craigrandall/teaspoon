@@ -61,7 +61,7 @@ Directory names derive from the naming rules and are **not data**: a reader neve
 | `tool` | string | `teaspoon` |
 | `tool_version` | string | the `Cargo.toml` version of the writer (not the schema version) |
 | `export_state` | string | `in_progress` while an export runs and after an interrupted one, `finished` after |
-| `source` | object | `{kind, name, size_bytes, sha256, sha256_scope}`: `kind` is `msg_file`, `msg_directory`, or `pst_file`; `name` is the input's own name, never a path; `sha256` is null with `--no-source-hash`; `sha256_scope` is `file` or `listing_of_exported_msg_files` |
+| `source` | object | `{kind, name, size_bytes, sha256, sha256_scope}`: `kind` is `msg_file`, `msg_directory`, or `pst_file`; `name` is the input's own name, never a path; `sha256` is null with `--no-source-hash`; `sha256_scope` is `file` or `listing_of_exported_msg_files`. In a listing, a file whose bytes cannot be read has size 0 and the word `unreadable` in place of its digest |
 | `max_path_units_allowed` | integer | the path budget used (environment-dependent, section 12) |
 | `planned_longest_relative_path_units` | integer | longest planned relative path (environment-dependent, section 12) |
 | `counts` | object | see below |
@@ -75,7 +75,7 @@ Directory names derive from the naming rules and are **not data**: a reader neve
 | `messages` | top-level message directories planned, `failed` ones included |
 | `messages_failed` | top-level messages whose status is `failed` |
 | `attachments_extracted` | by-value attachment files written, at every nesting level |
-| `attachment_files_not_written` | planned attachment files not written: not extracted by design, failed, or inside an embedded message that was not written |
+| `attachment_files_not_written` | planned attachment files not written: not extracted by design, failed, or inside a message or embedded message that was not written |
 | `embedded_messages_extracted` | embedded messages written as nested message directories |
 | `embedded_messages_not_extracted` | planned embedded messages not written (past the depth cap, unreadable, unsupported, or inside one of those) |
 | `associated_items_skipped` | PST associated (hidden) items the walk did not export; 0 for `.msg` input |
@@ -171,12 +171,12 @@ Inherent limits of a successful conversion (flattened tables, removed padding) a
 |---|---|
 | `message_unreadable` | the message could not be read (`failed` only) |
 | `embedded_depth_capped` | it is an embedded message at the nesting cap and was not expanded |
-| `recipients_incomplete` | its recipient table or rows failed to read, so `envelope.recipients` may be shorter than the source |
+| `recipients_incomplete` | a recipient row, or its recipient type, could not be read, so `envelope.recipients` may be shorter than the source. A recipient table that cannot be read fails the whole message |
 | `attachments_not_extracted` | at least one attachment record has a status other than `extracted` |
 | `body_form_unreadable` | a body form exists in the source and was not kept: an RTF that will not decompress, or a PST HTML or RTF property that is not binary |
 | `formatted_bodies_not_converted` | an HTML or RTF form existed but the body in `message.md` is plain text or none |
 
-**A `failed` record** (top-level message only): `kind` `message`; `source_file`, `pst_identity`, and `directory` as for any message; `subject` and `time_filetime` as far as the source tree knows them, else null; `internet_message_id`, `body`, `envelope`, `attachments_not_extracted`, `attachments`, and `content_sha256` null. The directory holds `metadata.json` and nothing else. The run continues, and the root counts it in `messages_failed`. A message that fails to open while the source tree is built is not dropped: the tree holds a placeholder entry for it (for a PST its node ID, for `.msg` input its file; no subject, no time, no attachments), so the planner gives it a directory named by the `(no subject)` fallback and the export writes this record. `message_unreadable` therefore covers a failure at planning time and one at export time alike.
+**A `failed` record** (top-level message only): `kind` `message`; `source_file`, `pst_identity`, and `directory` as for any message; `subject` and `time_filetime` as far as the source tree knows them, else null; `internet_message_id`, `body`, `envelope`, `attachments_not_extracted`, `attachments`, and `content_sha256` null. The directory holds `metadata.json` and nothing else. The run continues, and the root counts it in `messages_failed`. A message that fails to open while the source tree is built is not dropped: the tree holds a placeholder entry for it (for a PST its node ID, for `.msg` input its file; no subject, no time, no attachments), so the planner gives it a directory named by the `(no subject)` fallback and the export writes this record. `message_unreadable` therefore covers a failure at planning time and one at export time alike. A `.msg` file cannot be read when it is not a compound file, has no root properties stream at least as long as its header, or makes the reader panic. The one exception: when the input is a single `.msg` file that cannot be read, there is nothing to export, so the run ends with an error and writes no record.
 
 **A record at the nesting cap**: `kind` `embedded_message`; `status` `partial`; `status_reasons` `["embedded_depth_capped"]`; `subject` and `time_filetime` as far as the source tree knows them, else null; `internet_message_id`, `body`, `envelope`, `attachments`, and `content_sha256` null; `attachments_not_extracted` is the number of its direct attachments. The directory holds `metadata.json` and nothing else.
 
@@ -384,7 +384,7 @@ Release `v0.1.46` differs from `v0.1.45` only in values that follow from PST att
 ## 14. Open points
 
 1. **Attachment names (resolved in `v0.1.46`).** For a PST, `name.original` of an attachment is the long name in the attachment table when the row has one, else the long name stored on the attachment object (`src/pst_names.rs`); on the `crkb.pst` export the alias-shaped (8.3) names fell from 1,287 to 0. The schema's shape did not change, and the hash was re-checked on a fresh export (section 9).
-2. **Search folders.** The walk starts at the IPM subtree and counts associated items; what it does with search folders inside that subtree has not been verified. If they are skipped silently, `items_not_exported` needs `search_folders`.
-3. **`recipients_incomplete`.** The `outlook-pst` crate fails a whole message when its recipient table cannot be read, so this reason can only come from unreadable recipient rows, which the PST envelope reader counts (0 on `crkb.pst`). The per-message plumbing from `EnvelopeNotes` has not been read.
+2. **Search folders.** `outlook-pst` 1.2.0 opens a search folder as a folder, so one listed inside the IPM subtree is walked, not skipped. A dry run and an export count them (`source_search_folders`, `export_source_search_folders`). If a real PST shows one, decide before `1.0` what the archive says about it.
+3. **`recipients_incomplete` (resolved).** The reason is set per message when a row is left out because its recipient type could not be read. `outlook-pst` fails a whole message when its recipient table cannot be read.
 4. **The hash field set** is confirmed (section 9; 2026-12-04) and changes only with a major version.
 5. **Cross-format equality** of `content_sha256` (a `.msg` and a PST copy of one message) is neither promised nor tested.

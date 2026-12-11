@@ -129,6 +129,22 @@ impl PstSource {
         })
     }
 
+    /// The identity of a message that could not be read, from its node ID alone. `None` when the
+    /// store cannot even build its entry ID.
+    pub(crate) fn message_identity(&self, node_id: u64) -> Option<PstIdentity> {
+        let nid = u32::try_from(node_id).ok()?;
+        let entry_id = self
+            .store
+            .properties()
+            .make_entry_id(NodeId::from(nid))
+            .ok()?;
+        Some(PstIdentity {
+            node_id: nid,
+            provider_uid: hex(entry_id.record_key()),
+            entry_id: None,
+        })
+    }
+
     /// Opens the message whose node ID is `node_id`. The read runs inside `run_contained`, and
     /// the RTF decompression inside it nests another `run_contained` on the same thread (see the
     /// module comment).
@@ -174,12 +190,14 @@ impl PstSource {
         // Body forms as stored. A zero-length plain body stays `Some("")`; a binary form that
         // is empty is absent. Native HTML and RTF are read as `PT_BINARY` only.
         let plain_text = properties.get(PROP_BODY).and_then(|value| text.text(value));
+        let mut body_form_unreadable = false;
         let native_html = match properties.get(PROP_BODY_HTML) {
             Some(PropertyValue::Binary(value)) => {
                 Some(value.buffer().to_vec()).filter(|bytes| !bytes.is_empty())
             }
             Some(_) => {
                 notes.html_not_binary += 1;
+                body_form_unreadable = true;
                 None
             }
             None => None,
@@ -198,6 +216,7 @@ impl PstSource {
             Some(PropertyValue::Binary(_)) | None => (None, false),
             Some(_) => {
                 notes.rtf_not_binary += 1;
+                body_form_unreadable = true;
                 (None, false)
             }
         };
@@ -245,6 +264,7 @@ impl PstSource {
                 bodies,
                 envelope,
                 attachments,
+                body_form_unreadable,
             },
             attachments: PstAttachments {
                 message,

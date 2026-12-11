@@ -14,13 +14,12 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
-use serde::Serialize;
 
 use super::{ExportReport, name_record, rel_with, stage_attachments};
 use crate::archive::{
-    ATTACHMENT_EXTRACTED, AttachmentRecord, MESSAGE_MD_NAME, METADATA_JSON_NAME, NameRecord,
-    PstIdentity, SCHEMA_VERSION, body_outcome, link_cid_references, message_metadata,
-    render_message_md_linked, to_json,
+    AttachmentRecord, MESSAGE_MD_NAME, METADATA_JSON_NAME, NameRecord, PstIdentity, Unread,
+    body_outcome, capped_metadata, link_cid_references, message_metadata, render_message_md_linked,
+    to_json,
 };
 use crate::export_source::AttachmentReader;
 use crate::model::MessageContent;
@@ -28,14 +27,10 @@ use crate::naming::NameFlag;
 use crate::plan::{PlanEntry, SourceMessage};
 use crate::source_msg::EmbeddedOpen;
 use crate::stage::Stager;
-
-/// `kind` in the `metadata.json` of an embedded message.
-const KIND_EMBEDDED_MESSAGE: &str = "embedded_message";
-/// Why a message at the depth cap was not expanded (a status reason, and the reason on its
-/// parent's attachment record).
-const REASON_DEPTH_CAPPED: &str = "embedded_depth_capped";
-/// The embedded message's storage could not be opened as a message.
-const REASON_UNREADABLE: &str = "embedded_message_unreadable";
+use crate::vocab::{
+    ATTACHMENT_EXTRACTED, ATTACHMENT_REASON_EMBEDDED_UNREADABLE, KIND_EMBEDDED_MESSAGE,
+    REASON_DEPTH_CAPPED,
+};
 
 /// What the staging of attachments needs to find: the plan's attachment and embedded-message
 /// entries by source ID, and the `.msg` file the message came from (recorded, relative, in every
@@ -145,7 +140,7 @@ pub(super) fn stage_embedded(
         return Ok(());
     }
     let Some(open) = reader.open_embedded(at.index) else {
-        record.reason = Some(REASON_UNREADABLE);
+        record.reason = Some(ATTACHMENT_REASON_EMBEDDED_UNREADABLE);
         return Ok(());
     };
     let EmbeddedOpen {
@@ -166,33 +161,17 @@ pub(super) fn stage_embedded(
     Ok(())
 }
 
-/// The `metadata.json` of an embedded message the planner would not nest any deeper. It records
-/// what is known from the source tree (the subject, the directory name, how many attachments
-/// were not looked at) and why nothing else is there.
-#[derive(Serialize)]
-struct CappedEmbedded<'a> {
-    schema_version: &'static str,
-    kind: &'static str,
-    source_file: &'a str,
-    subject: Option<&'a str>,
-    directory: NameRecord,
-    /// Its direct attachments (embedded messages among them), none of which was extracted.
-    attachments_not_extracted: usize,
-    status: &'static str,
-    status_reasons: Vec<&'static str>,
-}
-
+/// Writes the record of an embedded message the planner would not nest any deeper: what the
+/// source tree knows (the subject, the time, the directory name, how many attachments were not
+/// looked at) and why nothing else is there.
 fn stage_capped(stager: &mut Stager, ctx: &StageCtx<'_>, at: &EmbeddedAt<'_>) -> Result<()> {
-    let meta = CappedEmbedded {
-        schema_version: SCHEMA_VERSION,
-        kind: KIND_EMBEDDED_MESSAGE,
+    let unread = Unread {
         source_file: ctx.source_file,
         subject: at.message.subject.as_deref(),
+        time_filetime: at.message.time,
         directory: name_record(at.entry),
-        attachments_not_extracted: at.message.attachments.len(),
-        status: "partial",
-        status_reasons: vec![REASON_DEPTH_CAPPED],
     };
+    let meta = capped_metadata(unread, at.message.attachments.len());
     stager.add(
         rel_with(&at.entry.components, METADATA_JSON_NAME),
         to_json(&meta)?.as_bytes(),
@@ -592,6 +571,10 @@ mod tests {
                 .contains(&serde_json::json!("depth_capped"))
         );
         assert_eq!(capped["attachments_not_extracted"], 1);
+        assert_eq!(capped["kind"], "embedded_message");
+        for field in ["internet_message_id", "body", "envelope", "attachments"] {
+            assert!(capped[field].is_null(), "{field}");
+        }
         assert_eq!(capped["status"], "partial");
         assert_eq!(
             capped["status_reasons"],

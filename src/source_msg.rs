@@ -32,7 +32,7 @@ use crate::oxmsg_extract::{read_body_forms_at, read_string_property};
 use crate::plan::{SourceAttachment, SourceFolder, SourceMessage};
 use crate::shared::{
     ATTACH_METHOD_EMBEDDED_MESSAGE, CompoundFile, MAX_DIRECTORY_DEPTH, PROP_ATTACH_CONTENT_ID,
-    PROP_ATTACH_DATA_BINARY, PROP_ATTACH_METHOD, is_msg_file,
+    PROP_ATTACH_DATA_BINARY, PROP_ATTACH_METHOD, is_msg_file, run_contained,
 };
 
 /// Deepest embedded-message nesting read.
@@ -68,8 +68,10 @@ pub(crate) fn build_msg_export_source(
             folders: Vec::new(),
             messages: Vec::new(),
         };
-        if let Some(message) = b.message_from_file(input) {
-            folder.messages.push(message);
+        // A single file that cannot be read stays an error of the run, not a `failed` record.
+        match b.message_from_file(input) {
+            Some(message) => folder.messages.push(message),
+            None => b.census.open_errors += 1,
         }
         folder
     };
@@ -136,27 +138,40 @@ impl Builder {
                     // Not entered: link loops must not recurse without bound. Counted.
                     self.census.directories_beyond_depth_cap += 1;
                 }
-            } else if is_msg_file(&path)
-                && let Some(message) = self.message_from_file(&path)
-            {
+            } else if is_msg_file(&path) {
+                let message = match self.message_from_file(&path) {
+                    Some(message) => message,
+                    None => self.unreadable_message(&path),
+                };
                 folder.messages.push(message);
             }
         }
         Ok(folder)
     }
 
+    /// The message of one `.msg` file, or `None` when it cannot be read ([`open_message_file`])
+    /// or the reader panicked on it.
     fn message_from_file(&mut self, path: &Path) -> Option<SourceMessage> {
-        match cfb::open(path) {
-            Ok(mut comp) => {
-                let message =
-                    self.read_message(&mut comp, Path::new("/"), OxmsgEntryScope::Message, 0);
-                self.files.insert(message.id, path.to_path_buf());
-                Some(message)
-            }
-            Err(_) => {
-                self.census.open_errors += 1;
-                None
-            }
+        let message = run_contained(|| {
+            let mut comp = open_message_file(path)?;
+            Some(self.read_message(&mut comp, Path::new("/"), OxmsgEntryScope::Message, 0))
+        })
+        .flatten()?;
+        self.files.insert(message.id, path.to_path_buf());
+        Some(message)
+    }
+
+    /// The placeholder for a file that cannot be read in a directory input: no subject, time, or
+    /// attachments. The export writes it as a `failed` message.
+    fn unreadable_message(&mut self, path: &Path) -> SourceMessage {
+        let id = self.bump();
+        self.files.insert(id, path.to_path_buf());
+        self.census.unreadable_messages.insert(id);
+        SourceMessage {
+            id,
+            subject: None,
+            time: None,
+            attachments: Vec::new(),
         }
     }
 
@@ -346,6 +361,7 @@ fn read_message_at(
             bodies,
             envelope,
             attachments,
+            body_form_unreadable: false,
         },
         paths,
     )
@@ -372,15 +388,29 @@ fn read_attachment_info(
 /// code page), the envelope, and a descriptor for each attachment. Content stays in memory and
 /// goes only into the archive directory the user named; attachment data is not read here.
 pub(crate) fn open_message(path: &Path) -> Result<OpenMessage> {
-    let mut comp = cfb::open(path).context("failed to open a .msg file for export")?;
-    let (content, paths) = read_message_at(&mut comp, Path::new("/"), OxmsgEntryScope::Message);
-    Ok(OpenMessage {
-        content,
-        attachments: MsgAttachments {
-            comp: Container::Owned(comp),
-            paths,
-        },
+    run_contained(|| {
+        let mut comp = open_message_file(path)?;
+        let (content, paths) = read_message_at(&mut comp, Path::new("/"), OxmsgEntryScope::Message);
+        Some(OpenMessage {
+            content,
+            attachments: MsgAttachments {
+                comp: Container::Owned(comp),
+                paths,
+            },
+        })
     })
+    .flatten()
+    .context("failed to open a .msg file for export")
+}
+
+/// Opens a `.msg` file as a message: it must be a compound file with a root properties stream at
+/// least as long as its header. `None` otherwise.
+fn open_message_file(path: &Path) -> Option<CompoundFile> {
+    let mut comp = cfb::open(path).ok()?;
+    let header_len = properties_stream_header_len(OxmsgEntryScope::Message).unwrap_or(32);
+    let bytes = read_stream_bytes(&mut comp, Path::new("/__properties_version1.0"))?;
+    decode_properties_stream(&bytes, header_len)?;
+    Some(comp)
 }
 
 /// The content of one message without a handle on its attachment data. Kept for callers that
@@ -544,8 +574,10 @@ mod tests {
 
         let (tree, census) = build_msg_tree(&dir).expect("build tree");
         assert_eq!(census.subdirectories_mirrored, 1);
-        assert_eq!(census.open_errors, 1);
-        assert_eq!(tree.messages.len(), 1);
+        // The broken file is a placeholder in the tree, not an uncounted gap.
+        assert_eq!(census.open_errors, 0);
+        assert_eq!(census.unreadable_messages.len(), 1);
+        assert_eq!(tree.messages.len(), 2);
         assert_eq!(tree.folders.len(), 1);
         assert_eq!(tree.folders[0].messages.len(), 1);
 

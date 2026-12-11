@@ -128,9 +128,14 @@ fn read_recipient_type(comp: &mut CompoundFile, recipient_path: &Path) -> Option
 }
 
 /// To, Cc, and Bcc recipients in storage order, plus the number of storages that are none of
-/// those (the originator row, an unknown type, or an unreadable type). The optional MAPI_P1 and
+/// those (the originator row, an unknown type, or an unreadable type), and whether any type was
+/// unreadable (the list may then be short). The optional MAPI_P1 and
 /// MAPI_SUBMITTED flags are ignored when classifying (`envelope_props::recipient_kind`).
-fn read_recipients(comp: &mut CompoundFile, base: &Path, codepage: u32) -> (Vec<Recipient>, usize) {
+fn read_recipients(
+    comp: &mut CompoundFile,
+    base: &Path,
+    codepage: u32,
+) -> (Vec<Recipient>, usize, bool) {
     let mut paths: Vec<PathBuf> = if base == Path::new("/") {
         top_level_storage_paths(&*comp, OxmsgEntryKind::RecipientStorage)
             .into_iter()
@@ -142,15 +147,18 @@ fn read_recipients(comp: &mut CompoundFile, base: &Path, codepage: u32) -> (Vec<
 
     let mut recipients = Vec::new();
     let mut unlisted = 0usize;
+    let mut incomplete = false;
     for path in paths {
-        let Some(kind) = read_recipient_type(comp, &path).and_then(recipient_kind) else {
+        let stored = read_recipient_type(comp, &path);
+        let Some(kind) = stored.and_then(recipient_kind) else {
+            incomplete |= stored.is_none();
             unlisted += 1;
             continue;
         };
         let address = read_address(comp, &path, codepage, &RECIPIENT_PROPS).unwrap_or_default();
         recipients.push(Recipient { kind, address });
     }
-    (recipients, unlisted)
+    (recipients, unlisted, incomplete)
 }
 
 /// The recipient storages directly under `base`: those of a nested message (M4f-2a).
@@ -185,7 +193,8 @@ pub(crate) fn extract_envelope_at(
     let codepage = extract_string8_codepage(comp, base, header_len).codepage;
 
     let fixed = read_fixed_values(comp, base, header_len);
-    let (recipients, recipients_unlisted) = read_recipients(comp, base, codepage);
+    let (recipients, recipients_unlisted, recipients_incomplete) =
+        read_recipients(comp, base, codepage);
     let conversation_index = read_stream_bytes(
         comp,
         &base.join(format!(
@@ -199,6 +208,7 @@ pub(crate) fn extract_envelope_at(
         sent_representing: read_address(comp, base, codepage, &SENT_REPRESENTING_PROPS),
         recipients,
         recipients_unlisted,
+        recipients_incomplete,
         submit_time: fixed.submit_time,
         delivery_time: fixed.delivery_time,
         importance: fixed.importance,
@@ -482,6 +492,23 @@ mod tests {
             Some("Resent To")
         );
         assert_eq!(env.recipients_unlisted, 1);
+        assert!(!env.recipients_incomplete);
+        let _ = std::fs::remove_dir_all(path.parent().unwrap());
+    }
+
+    #[test]
+    fn a_recipient_without_a_readable_type_marks_the_list_incomplete() {
+        let path = temp_file("notype");
+        let mut comp = cfb::create(&path).expect("create CFB");
+        put(&mut comp, "/__properties_version1.0", &[0u8; 32]);
+        add_recipient(&mut comp, 0, None, "No type", None, None, None);
+        drop(comp);
+
+        let mut comp = cfb::open(&path).expect("open CFB");
+        let env = extract_envelope(&mut comp);
+        assert!(env.recipients.is_empty());
+        assert_eq!(env.recipients_unlisted, 1);
+        assert!(env.recipients_incomplete);
         let _ = std::fs::remove_dir_all(path.parent().unwrap());
     }
 

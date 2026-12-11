@@ -46,6 +46,16 @@ const PROP_ENTRY_ID: u16 = 0x0FFF;
 /// PidTagDisplayName: a folder's name.
 const PROP_DISPLAY_NAME: u16 = 0x3001;
 
+/// PidTagContentCount: how many messages a folder says it holds.
+const PROP_CONTENT_COUNT: u16 = 0x3602;
+
+/// PidTagSubfolders: whether a folder says it has subfolders.
+const PROP_SUBFOLDERS: u16 = 0x360A;
+
+/// The node type is the low five bits of a node ID (MS-PST 2.2.2.1); `0x03` is a search folder.
+const NID_TYPE_MASK: u32 = 0x1F;
+const NID_TYPE_SEARCH_FOLDER: u32 = 0x03;
+
 struct PstBuilder {
     census: SourceCensus,
     ids: InternetIdTracker,
@@ -133,6 +143,21 @@ impl PstBuilder {
         if properties.get(PROP_ENTRY_ID).is_some() {
             self.census.folder_identity_entry_id += 1;
         }
+        let search_folder = nid & NID_TYPE_MASK == NID_TYPE_SEARCH_FOLDER;
+        if search_folder {
+            self.census.search_folders += 1;
+        }
+        let stated_messages = match properties.get(PROP_CONTENT_COUNT) {
+            Some(PropertyValue::Integer32(count)) => Some(*count),
+            _ => None,
+        };
+        let has_subfolders = match properties.get(PROP_SUBFOLDERS) {
+            Some(PropertyValue::Boolean(value)) => Some(*value),
+            _ => None,
+        };
+        // Rows the crate gave. It reports a table it cannot read as no table at all.
+        let mut content_rows = 0usize;
+        let mut hierarchy_rows = 0usize;
         self.text.use_fallback_codepage();
         let name = match properties
             .get(PROP_DISPLAY_NAME)
@@ -148,24 +173,23 @@ impl PstBuilder {
         let mut messages = Vec::new();
         if let Some(contents) = folder.contents_table() {
             for row in contents.rows_matrix() {
+                content_rows += 1;
                 let message_nid = u32::from(row.id());
-                let entry_id = match store.properties().make_entry_id(NodeId::from(message_nid)) {
-                    Ok(entry_id) => entry_id,
-                    Err(_) => {
-                        self.census.open_errors += 1;
-                        continue;
-                    }
+                // A panic in the crate while opening or reading the message is contained. A
+                // message that cannot be opened is not dropped: it gets a placeholder.
+                let planned = match store.properties().make_entry_id(NodeId::from(message_nid)) {
+                    Ok(entry_id) => run_contained(|| {
+                        let message = store.open_message(&entry_id, None).ok()?;
+                        Some(self.message(message.as_ref(), u64::from(message_nid)))
+                    })
+                    .flatten(),
+                    Err(_) => None,
                 };
-                // A panic in the crate while opening or reading the message is contained and
-                // counted like any other open error.
-                let planned = run_contained(|| {
-                    let message = store.open_message(&entry_id, None).ok()?;
-                    Some(self.message(message.as_ref(), u64::from(message_nid)))
-                });
-                match planned {
-                    Some(Some(message)) => messages.push(message),
-                    Some(None) | None => self.census.open_errors += 1,
-                }
+                let message = match planned {
+                    Some(message) => message,
+                    None => self.unreadable_message(u64::from(message_nid)),
+                };
+                messages.push(message);
             }
         }
         if let Some(associated) = folder.associated_table() {
@@ -177,6 +201,7 @@ impl PstBuilder {
         let mut folders = Vec::new();
         if let Some(hierarchy) = folder.hierarchy_table() {
             for row in hierarchy.rows_matrix() {
+                hierarchy_rows += 1;
                 if depth >= MAX_FOLDER_DEPTH {
                     // Not opened: a corrupt hierarchy must not recurse without bound. Counted.
                     self.census.open_errors += 1;
@@ -203,11 +228,35 @@ impl PstBuilder {
             }
         }
 
+        // A search folder keeps its contents differently, so it is not compared.
+        if !search_folder
+            && folder_shortfall(
+                stated_messages,
+                has_subfolders,
+                content_rows,
+                hierarchy_rows,
+            )
+        {
+            self.census.folder_count_shortfalls += 1;
+        }
+
         SourceFolder {
             id: u64::from(nid),
             name,
             folders,
             messages,
+        }
+    }
+
+    /// The placeholder for a message that cannot be opened: no subject, time, or attachments.
+    /// The export writes it as a `failed` message.
+    fn unreadable_message(&mut self, nid: u64) -> SourceMessage {
+        self.census.unreadable_messages.insert(nid);
+        SourceMessage {
+            id: nid,
+            subject: None,
+            time: None,
+            attachments: Vec::new(),
         }
     }
 
@@ -316,5 +365,36 @@ impl PstBuilder {
             });
         }
         attachments
+    }
+}
+
+/// Whether a folder says it holds more than the walk was given: fewer contents rows than its
+/// content count, or no hierarchy rows although it says it has subfolders.
+fn folder_shortfall(
+    stated_messages: Option<i32>,
+    has_subfolders: Option<bool>,
+    content_rows: usize,
+    hierarchy_rows: usize,
+) -> bool {
+    let too_few_messages = stated_messages
+        .and_then(|stated| usize::try_from(stated).ok())
+        .is_some_and(|stated| stated > content_rows);
+    too_few_messages || (has_subfolders == Some(true) && hierarchy_rows == 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_that_claims_more_than_it_gave_is_a_shortfall() {
+        assert!(folder_shortfall(Some(3), None, 0, 0));
+        assert!(folder_shortfall(Some(3), Some(false), 2, 0));
+        assert!(folder_shortfall(None, Some(true), 0, 0));
+        assert!(!folder_shortfall(Some(3), Some(true), 3, 1));
+        // A count lower than the rows is a stale count, not a loss.
+        assert!(!folder_shortfall(Some(1), Some(false), 2, 0));
+        assert!(!folder_shortfall(None, None, 0, 0));
+        assert!(!folder_shortfall(Some(-1), None, 0, 0));
     }
 }

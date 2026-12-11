@@ -4,8 +4,9 @@
 //! may switch on. The registry in `docs/schema/archive-schema-1.md` (section 10) is the normative
 //! text; the tests at the bottom read it and compare it with the code, for every list whose
 //! values the code can enumerate (the export states, the statuses, the scope lists, the name
-//! flags, the body sources, the loss reasons, and the RTF kinds). The other lists are compared by
-//! the golden files of M4g-2.
+//! flags, the body sources, the loss reasons, the RTF kinds, the message kinds, the status
+//! reasons, and the attachment statuses and reasons). The other lists are compared by the golden
+//! files of M4g-2.
 //!
 //! `PENDING` in the tests names the values that are new at `1.0` and that no code emits yet. It can
 //! only shrink, and it must be empty when M4g ends.
@@ -19,6 +20,56 @@ pub(crate) const EXPORT_STATE_FINISHED: &str = "finished";
 pub(crate) const STATUS_COMPLETE: &str = "complete";
 /// `status`: something in scope was not captured, or a normal output form fell back.
 pub(crate) const STATUS_PARTIAL: &str = "partial";
+/// `status`: the message could not be read.
+pub(crate) const STATUS_FAILED: &str = "failed";
+
+/// `kind` of the root `folder.json`.
+pub(crate) const KIND_ARCHIVE_ROOT: &str = "archive_root";
+/// `kind` in the `metadata.json` of a top-level message.
+pub(crate) const KIND_MESSAGE: &str = "message";
+/// `kind` in the `metadata.json` of an embedded message.
+pub(crate) const KIND_EMBEDDED_MESSAGE: &str = "embedded_message";
+
+// `status_reasons[]`, in the registry's order.
+
+/// The message could not be read (`failed` only).
+pub(crate) const REASON_MESSAGE_UNREADABLE: &str = "message_unreadable";
+/// An embedded message at the nesting cap, not expanded. Also the reason on its parent's
+/// attachment record.
+pub(crate) const REASON_DEPTH_CAPPED: &str = "embedded_depth_capped";
+/// A recipient row, or its type, could not be read, so the recipient list may be short.
+pub(crate) const REASON_RECIPIENTS_INCOMPLETE: &str = "recipients_incomplete";
+/// At least one attachment record has a status other than `extracted`.
+pub(crate) const REASON_ATTACHMENTS_NOT_EXTRACTED: &str = "attachments_not_extracted";
+/// A body form exists in the source and was not kept.
+pub(crate) const REASON_BODY_FORM_UNREADABLE: &str = "body_form_unreadable";
+/// An HTML or RTF form existed but the body in `message.md` is plain text or none.
+pub(crate) const REASON_FORMATTED_BODIES_NOT_CONVERTED: &str = "formatted_bodies_not_converted";
+
+/// An attachment's status: its data was written to a file.
+pub(crate) const ATTACHMENT_EXTRACTED: &str = "extracted";
+/// An attachment's status: not extracted by design (an OLE object, a by-reference attachment, an
+/// embedded message that is not read); the `reason` says which.
+pub(crate) const ATTACHMENT_NOT_EXTRACTED: &str = "not_extracted";
+/// An attachment's status: it is by value but its data was missing, unreadable, or of another
+/// length than the source declared; the `reason` says which.
+pub(crate) const ATTACHMENT_FAILED: &str = "failed";
+
+// `attachments[].reason`, in the registry's order (`embedded_depth_capped` is
+// `REASON_DEPTH_CAPPED`).
+
+pub(crate) const ATTACHMENT_REASON_DATA_STREAM_MISSING: &str = "data_stream_missing";
+pub(crate) const ATTACHMENT_REASON_DATA_READ_FAILED: &str = "data_read_failed";
+pub(crate) const ATTACHMENT_REASON_DATA_LENGTH_MISMATCH: &str = "data_length_mismatch";
+pub(crate) const ATTACHMENT_REASON_METHOD_NONE: &str = "method_none";
+pub(crate) const ATTACHMENT_REASON_BY_REFERENCE: &str = "by_reference";
+pub(crate) const ATTACHMENT_REASON_OLE_OBJECT: &str = "ole_object";
+/// An embedded message in a `.msg` that could not be opened.
+pub(crate) const ATTACHMENT_REASON_EMBEDDED_UNREADABLE: &str = "embedded_message_unreadable";
+/// An embedded message in a PST, which this reader cannot open.
+pub(crate) const ATTACHMENT_REASON_EMBEDDED_UNSUPPORTED: &str = "embedded_message_unsupported";
+pub(crate) const ATTACHMENT_REASON_METHOD_UNRECOGNIZED: &str = "method_unrecognized";
+pub(crate) const ATTACHMENT_REASON_METHOD_UNREADABLE: &str = "method_unreadable";
 
 /// `root.scope.properties_not_preserved`: message properties that no export keeps.
 pub(crate) const SCOPE_PROPERTIES_NOT_PRESERVED: &[&str] =
@@ -38,13 +89,7 @@ mod tests {
 
     /// Values that are new at `1.0` and that no code emits yet, as (list, value). Each must still
     /// be in the registry. Remove an entry when the code starts to emit the value.
-    const PENDING: &[(&str, &str)] = &[
-        ("status", "failed"),
-        ("status_reasons[]", "message_unreadable"),
-        ("status_reasons[]", "recipients_incomplete"),
-        ("status_reasons[]", "body_form_unreadable"),
-        ("attachments[].reason", "embedded_message_unsupported"),
-    ];
+    const PENDING: &[(&str, &str)] = &[];
 
     /// The registry of the schema document: (list name, values in order).
     fn registry() -> BTreeMap<String, Vec<String>> {
@@ -83,7 +128,46 @@ mod tests {
                 "root.export_state",
                 vec![EXPORT_STATE_FINISHED, EXPORT_STATE_IN_PROGRESS],
             ),
-            ("status", vec![STATUS_COMPLETE, STATUS_PARTIAL]),
+            (
+                "status",
+                vec![STATUS_COMPLETE, STATUS_PARTIAL, STATUS_FAILED],
+            ),
+            ("metadata.kind", vec![KIND_MESSAGE, KIND_EMBEDDED_MESSAGE]),
+            (
+                "status_reasons[]",
+                vec![
+                    REASON_MESSAGE_UNREADABLE,
+                    REASON_DEPTH_CAPPED,
+                    REASON_RECIPIENTS_INCOMPLETE,
+                    REASON_ATTACHMENTS_NOT_EXTRACTED,
+                    REASON_BODY_FORM_UNREADABLE,
+                    REASON_FORMATTED_BODIES_NOT_CONVERTED,
+                ],
+            ),
+            (
+                "attachments[].status",
+                vec![
+                    ATTACHMENT_EXTRACTED,
+                    ATTACHMENT_NOT_EXTRACTED,
+                    ATTACHMENT_FAILED,
+                ],
+            ),
+            (
+                "attachments[].reason",
+                vec![
+                    ATTACHMENT_REASON_DATA_STREAM_MISSING,
+                    ATTACHMENT_REASON_DATA_READ_FAILED,
+                    ATTACHMENT_REASON_DATA_LENGTH_MISMATCH,
+                    ATTACHMENT_REASON_METHOD_NONE,
+                    ATTACHMENT_REASON_BY_REFERENCE,
+                    ATTACHMENT_REASON_OLE_OBJECT,
+                    ATTACHMENT_REASON_EMBEDDED_UNREADABLE,
+                    ATTACHMENT_REASON_EMBEDDED_UNSUPPORTED,
+                    REASON_DEPTH_CAPPED,
+                    ATTACHMENT_REASON_METHOD_UNRECOGNIZED,
+                    ATTACHMENT_REASON_METHOD_UNREADABLE,
+                ],
+            ),
             (
                 "root.scope.properties_not_preserved",
                 SCOPE_PROPERTIES_NOT_PRESERVED.to_vec(),
