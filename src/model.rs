@@ -78,6 +78,9 @@ pub(crate) struct Envelope {
     /// Recipient storages that are not To/Cc/Bcc: the originator row (type 0), an unknown type,
     /// or a type that could not be read. Counted, not listed.
     pub(crate) recipients_unlisted: usize,
+    /// A recipient row, or its type, could not be read, so `recipients` may be short. Not a field
+    /// of `metadata.json`: it becomes the status reason `recipients_incomplete`.
+    pub(crate) recipients_incomplete: bool,
     /// `PidTagClientSubmitTime` as FILETIME ticks.
     pub(crate) submit_time: Option<i64>,
     /// `PidTagMessageDeliveryTime` as FILETIME ticks.
@@ -119,4 +122,7 @@ pub(crate) struct MessageContent {
     /// The top-level attachments in storage order: the same order as the planner's source
     /// attachments.
     pub(crate) attachments: Vec<AttachmentInfo>,
+    /// The source holds an HTML or RTF property that was not read because it is not binary (PST
+    /// only). An RTF that will not decompress is `bodies.rtf_decompression_failed`.
+    pub(crate) body_form_unreadable: bool,
 }

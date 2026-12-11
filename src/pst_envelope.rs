@@ -292,12 +292,14 @@ pub(crate) fn read_envelope(
     notes: &mut EnvelopeNotes,
 ) -> Envelope {
     let properties = message.properties();
-    let (recipients, recipients_unlisted) = read_recipients(message, text, notes);
+    let (recipients, recipients_unlisted, recipients_incomplete) =
+        read_recipients(message, text, notes);
     let envelope = Envelope {
         sender: read_address(properties, text, &SENDER_PROPS),
         sent_representing: read_address(properties, text, &SENT_REPRESENTING_PROPS),
         recipients,
         recipients_unlisted,
+        recipients_incomplete,
         submit_time: time_property(properties, PROP_SUBMIT_TIME),
         delivery_time: time_property(properties, PROP_DELIVERY_TIME),
         importance: integer32(properties.get(PROP_IMPORTANCE)),
@@ -355,15 +357,16 @@ fn binary_property(properties: &MessageProperties, id: u16) -> Option<Vec<u8>> {
     }
 }
 
-/// To, Cc, and Bcc recipients in table order, plus the number of rows that are none of those.
+/// To, Cc, and Bcc recipients in table order, plus the number of rows that are none of those,
+/// and whether any row or its type could not be read (the list may then be short).
 fn read_recipients(
     message: &dyn PstMessage,
     text: &mut TextReader,
     notes: &mut EnvelopeNotes,
-) -> (Vec<Recipient>, usize) {
+) -> (Vec<Recipient>, usize, bool) {
     let Some(table_rc) = message.recipient_table() else {
         notes.recipient_tables_absent += 1;
-        return (Vec::new(), 0);
+        return (Vec::new(), 0, false);
     };
     let table: &dyn TableContext = table_rc.as_ref();
     let context = table.context();
@@ -372,6 +375,7 @@ fn read_recipients(
 
     let mut recipients = Vec::new();
     let mut unlisted = 0usize;
+    let mut incomplete = false;
     let mut row_ids: Vec<Option<i32>> = Vec::new();
     for row in table.rows_matrix() {
         notes.recipient_rows += 1;
@@ -379,6 +383,7 @@ fn read_recipients(
             notes.recipient_rows_unreadable += 1;
             notes.recipients_unlisted_type_unreadable += 1;
             unlisted += 1;
+            incomplete = true;
             row_ids.push(None);
             continue;
         };
@@ -392,6 +397,7 @@ fn read_recipients(
             .and_then(|index| read_i32_at(table, context, &values, index));
         let Some(kind) = stored.and_then(recipient_kind) else {
             unlisted += 1;
+            incomplete |= stored.is_none();
             match stored {
                 None => notes.recipients_unlisted_type_unreadable += 1,
                 Some(value) if is_originator_row(value) => {
@@ -420,7 +426,7 @@ fn read_recipients(
         recipients.push(Recipient { kind, address });
     }
     notes.note_order(&columns, &row_ids);
-    (recipients, unlisted)
+    (recipients, unlisted, incomplete)
 }
 
 #[cfg(test)]
@@ -516,6 +522,7 @@ mod tests {
                 },
             ],
             recipients_unlisted: 0,
+            recipients_incomplete: false,
             submit_time: Some(1),
             delivery_time: None,
             importance: Some(1),

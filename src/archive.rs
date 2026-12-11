@@ -28,7 +28,11 @@ use crate::shared::{
     ATTACH_METHOD_NONE, ATTACH_METHOD_OLE, run_contained,
 };
 use crate::vocab::{
-    SCOPE_ITEMS_NOT_EXPORTED_PST, SCOPE_PROPERTIES_NOT_PRESERVED, STATUS_COMPLETE, STATUS_PARTIAL,
+    ATTACHMENT_EXTRACTED, KIND_ARCHIVE_ROOT, KIND_EMBEDDED_MESSAGE, KIND_MESSAGE,
+    REASON_ATTACHMENTS_NOT_EXTRACTED, REASON_BODY_FORM_UNREADABLE, REASON_DEPTH_CAPPED,
+    REASON_FORMATTED_BODIES_NOT_CONVERTED, REASON_MESSAGE_UNREADABLE, REASON_RECIPIENTS_INCOMPLETE,
+    SCOPE_ITEMS_NOT_EXPORTED_PST, SCOPE_PROPERTIES_NOT_PRESERVED, STATUS_COMPLETE, STATUS_FAILED,
+    STATUS_PARTIAL,
 };
 
 pub(crate) const SCHEMA_VERSION: &str = "0.1-draft";
@@ -36,18 +40,7 @@ pub(crate) const TOOL_NAME: &str = "teaspoon";
 pub(crate) const FOLDER_JSON_NAME: &str = layout::FOLDER_JSON;
 pub(crate) const MESSAGE_MD_NAME: &str = layout::MESSAGE_MD;
 pub(crate) const METADATA_JSON_NAME: &str = layout::METADATA_JSON;
-pub(crate) const KIND_ARCHIVE_ROOT: &str = "archive_root";
 const UNTITLED: &str = "(no subject)";
-
-/// An attachment's status in `metadata.json`: its data was written to a file.
-pub(crate) const ATTACHMENT_EXTRACTED: &str = "extracted";
-/// An attachment's status: not extracted by design (an OLE object, a by-reference attachment, an
-/// embedded message below the depth cap or one that cannot be opened, or a method this tool does
-/// not read); the `reason` says which.
-pub(crate) const ATTACHMENT_NOT_EXTRACTED: &str = "not_extracted";
-/// An attachment's status: it is by value but its data was missing, unreadable, or of another
-/// length than the source declared; the `reason` says which.
-pub(crate) const ATTACHMENT_FAILED: &str = "failed";
 
 /// The kept original body files (body ADR, decision 2). Each is shorter than `metadata.json`
 /// (13 units), which already sets the worst-case child reservation.
@@ -246,12 +239,15 @@ pub(crate) struct MessageMetadata {
     pub(crate) internet_message_id: Option<String>,
     pub(crate) time_filetime: Option<i64>,
     pub(crate) directory: NameRecord,
-    pub(crate) body: BodyRecord,
-    pub(crate) envelope: EnvelopeRecord,
-    /// How many of this message's attachments are not extracted (status other than `extracted`).
-    pub(crate) attachments_not_extracted: usize,
+    /// `null`, like `envelope` and `attachments`, when the message was not read.
+    pub(crate) body: Option<BodyRecord>,
+    pub(crate) envelope: Option<EnvelopeRecord>,
+    /// How many of this message's attachments are not extracted (status other than `extracted`);
+    /// for a message at the nesting cap, how many direct attachments it has; `null` when the
+    /// message could not be read.
+    pub(crate) attachments_not_extracted: Option<usize>,
     /// Every top-level attachment, in storage order.
-    pub(crate) attachments: Vec<AttachmentRecord>,
+    pub(crate) attachments: Option<Vec<AttachmentRecord>>,
     pub(crate) status: &'static str,
     pub(crate) status_reasons: Vec<&'static str>,
 }
@@ -292,6 +288,8 @@ pub(crate) struct SourceRecord {
 pub(crate) struct RootCounts {
     pub(crate) folders: usize,
     pub(crate) messages: usize,
+    /// Top-level messages that could not be read (included in `messages`).
+    pub(crate) messages_failed: usize,
     /// Attachment files written (by-value attachments extracted).
     pub(crate) attachments_extracted: usize,
     /// Planned attachment files not written: not extracted by design, or failed, or inside an
@@ -962,8 +960,9 @@ pub(crate) fn message_metadata(
     attachments: Vec<AttachmentRecord>,
 ) -> MessageMetadata {
     let forms = &content.bodies;
+    let body_form_unreadable = content.body_form_unreadable || forms.rtf_decompression_failed;
     let formatted_form_existed =
-        forms.native_html.is_some() || forms.rtf.is_some() || forms.rtf_decompression_failed;
+        forms.native_html.is_some() || forms.rtf.is_some() || body_form_unreadable;
     let fell_back = matches!(
         outcome.rendered.source,
         BodySource::PlainText | BodySource::None
@@ -973,25 +972,32 @@ pub(crate) fn message_metadata(
         .filter(|a| a.status != ATTACHMENT_EXTRACTED)
         .count();
     let mut status_reasons: Vec<&'static str> = Vec::new();
+    // Pushed in the registry's order.
+    if content.envelope.recipients_incomplete {
+        status_reasons.push(REASON_RECIPIENTS_INCOMPLETE);
+    }
     if attachments_not_extracted > 0 {
-        status_reasons.push("attachments_not_extracted");
+        status_reasons.push(REASON_ATTACHMENTS_NOT_EXTRACTED);
+    }
+    if body_form_unreadable {
+        status_reasons.push(REASON_BODY_FORM_UNREADABLE);
     }
     if formatted_form_existed && fell_back {
-        status_reasons.push("formatted_bodies_not_converted");
+        status_reasons.push(REASON_FORMATTED_BODIES_NOT_CONVERTED);
     }
     MessageMetadata {
         schema_version: SCHEMA_VERSION,
-        kind: "message",
+        kind: KIND_MESSAGE,
         source_file: source_file.to_string(),
         pst_identity: None,
         subject: content.subject.clone(),
         internet_message_id: content.internet_message_id.clone(),
         time_filetime: content.time_filetime,
         directory,
-        body: body_record(forms, outcome),
-        envelope: envelope_record(&content.envelope),
-        attachments_not_extracted,
-        attachments,
+        body: Some(body_record(forms, outcome)),
+        envelope: Some(envelope_record(&content.envelope)),
+        attachments_not_extracted: Some(attachments_not_extracted),
+        attachments: Some(attachments),
         status: if status_reasons.is_empty() {
             STATUS_COMPLETE
         } else {
@@ -1001,10 +1007,61 @@ pub(crate) fn message_metadata(
     }
 }
 
+/// What is known about a message that was not read: what the source tree says of it.
+pub(crate) struct Unread<'a> {
+    pub(crate) source_file: &'a str,
+    pub(crate) subject: Option<&'a str>,
+    pub(crate) time_filetime: Option<i64>,
+    pub(crate) directory: NameRecord,
+}
+
+/// The `metadata.json` of a top-level message that could not be read.
+pub(crate) fn failed_metadata(
+    unread: Unread<'_>,
+    pst_identity: Option<PstIdentity>,
+) -> MessageMetadata {
+    let mut meta = unread_metadata(unread, STATUS_FAILED, REASON_MESSAGE_UNREADABLE);
+    meta.pst_identity = pst_identity;
+    meta
+}
+
+/// The `metadata.json` of an embedded message the planner would not nest any deeper.
+pub(crate) fn capped_metadata(unread: Unread<'_>, direct_attachments: usize) -> MessageMetadata {
+    let mut meta = unread_metadata(unread, STATUS_PARTIAL, REASON_DEPTH_CAPPED);
+    meta.kind = KIND_EMBEDDED_MESSAGE;
+    meta.attachments_not_extracted = Some(direct_attachments);
+    meta
+}
+
+/// The one field set for a message whose sections were not read: they are `null`.
+fn unread_metadata(
+    unread: Unread<'_>,
+    status: &'static str,
+    reason: &'static str,
+) -> MessageMetadata {
+    MessageMetadata {
+        schema_version: SCHEMA_VERSION,
+        kind: KIND_MESSAGE,
+        source_file: unread.source_file.to_string(),
+        pst_identity: None,
+        subject: unread.subject.map(str::to_string),
+        internet_message_id: None,
+        time_filetime: unread.time_filetime,
+        directory: unread.directory,
+        body: None,
+        envelope: None,
+        attachments_not_extracted: None,
+        attachments: None,
+        status,
+        status_reasons: vec![reason],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::Recipient;
+    use crate::vocab::{ATTACHMENT_FAILED, ATTACHMENT_NOT_EXTRACTED};
 
     const ENCAPSULATED: &[u8] = br"{\rtf1\ansi\ansicpg1252\fromhtml1 \deff0{\fonttbl{\f0\fswiss\fcharset0 Arial;}}{\*\htmltag64}{\*\htmltag84 <b>}Hello{\*\htmltag92 </b>}}";
     const PLAIN_RTF: &[u8] = br"{\rtf1\ansi Hello}";
@@ -1029,6 +1086,7 @@ mod tests {
             },
             envelope: Envelope::default(),
             attachments: Vec::new(),
+            body_form_unreadable: false,
         }
     }
 
@@ -1126,6 +1184,7 @@ mod tests {
             conversation_topic: Some("Budget review".to_string()),
             conversation_index: Some(vec![0x01, 0xAB, 0xCD]),
             transport_headers: Some("Received: from x\r\nSubject: Budget review".to_string()),
+            recipients_incomplete: false,
         };
         c
     }
@@ -1229,10 +1288,13 @@ mod tests {
             },
             Vec::new(),
         );
-        assert_eq!(meta.body.source, "plain_text");
-        assert!(meta.body.converter.is_none());
-        assert_eq!(meta.body.loss.len(), 1);
-        assert_eq!(meta.body.loss[0].reason, "html_conversion_failed");
+        assert_eq!(meta.body.as_ref().expect("body").source, "plain_text");
+        assert!(meta.body.as_ref().expect("body").converter.is_none());
+        assert_eq!(meta.body.as_ref().expect("body").loss.len(), 1);
+        assert_eq!(
+            meta.body.as_ref().expect("body").loss[0].reason,
+            "html_conversion_failed"
+        );
         assert!(
             meta.status_reasons
                 .contains(&"formatted_bodies_not_converted")
@@ -1253,10 +1315,19 @@ mod tests {
             },
             Vec::new(),
         );
-        assert_eq!(meta.body.source, "native_html");
-        let converter = meta.body.converter.as_ref().unwrap();
+        assert_eq!(meta.body.as_ref().expect("body").source, "native_html");
+        let converter = meta
+            .body
+            .as_ref()
+            .expect("body")
+            .converter
+            .as_ref()
+            .unwrap();
         assert_eq!((converter.name, converter.version), ("htmd", "0.5.4"));
-        assert_eq!(meta.body.preprocessing, vec!["style"]);
+        assert_eq!(
+            meta.body.as_ref().expect("body").preprocessing,
+            vec!["style"]
+        );
         assert!(meta.status_reasons.is_empty());
         assert_eq!(meta.status, "complete");
     }
@@ -1366,11 +1437,17 @@ mod tests {
                 "formatted_bodies_not_converted"
             ]
         );
-        assert_eq!(meta.attachments_not_extracted, 2);
-        assert_eq!(meta.body.source, "none");
-        assert_eq!(meta.body.loss[0].reason, "rtf_not_converted");
-        assert_eq!(meta.body.originals.len(), 1);
-        assert_eq!(meta.body.originals[0].file, "body.rtf");
+        assert_eq!(meta.attachments_not_extracted, Some(2));
+        assert_eq!(meta.body.as_ref().expect("body").source, "none");
+        assert_eq!(
+            meta.body.as_ref().expect("body").loss[0].reason,
+            "rtf_not_converted"
+        );
+        assert_eq!(meta.body.as_ref().expect("body").originals.len(), 1);
+        assert_eq!(
+            meta.body.as_ref().expect("body").originals[0].file,
+            "body.rtf"
+        );
     }
 
     #[test]
@@ -1392,7 +1469,7 @@ mod tests {
             },
             records,
         );
-        assert_eq!(meta.attachments_not_extracted, 0);
+        assert_eq!(meta.attachments_not_extracted, Some(0));
         assert!(meta.status_reasons.is_empty());
         assert_eq!(meta.status, "complete");
         let value: serde_json::Value = serde_json::from_str(&to_json(&meta).unwrap()).unwrap();
@@ -1544,9 +1621,12 @@ mod tests {
         let mut c = content(Some("S"), Some("x"));
         c.bodies.rtf_decompression_failed = true;
         let meta = meta_for(&c, "S", 0);
-        assert_eq!(meta.body.source, "plain_text");
-        assert_eq!(meta.body.loss.len(), 1);
-        assert_eq!(meta.body.loss[0].reason, "rtf_decompression_failed");
+        assert_eq!(meta.body.as_ref().expect("body").source, "plain_text");
+        assert_eq!(meta.body.as_ref().expect("body").loss.len(), 1);
+        assert_eq!(
+            meta.body.as_ref().expect("body").loss[0].reason,
+            "rtf_decompression_failed"
+        );
         assert!(
             meta.status_reasons
                 .contains(&"formatted_bodies_not_converted")
@@ -1710,6 +1790,7 @@ mod tests {
                 counts: RootCounts {
                     folders: 0,
                     messages: 1,
+                    messages_failed: 0,
                     attachments_extracted: 0,
                     attachment_files_not_written: 0,
                     embedded_messages_extracted: 0,

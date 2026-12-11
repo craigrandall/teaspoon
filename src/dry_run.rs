@@ -27,6 +27,12 @@ pub(crate) const PROP_ATTACH_LONG_FILENAME: u16 = 0x3707; // PidTagAttachLongFil
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct SourceCensus {
     pub(crate) open_errors: usize,
+    /// Source IDs of the messages that could not be read; each has a placeholder in the tree.
+    pub(crate) unreadable_messages: BTreeSet<u64>,
+    /// PST search folders met by the walk of the IPM subtree.
+    pub(crate) search_folders: usize,
+    /// PST folders that say they hold more than their tables gave.
+    pub(crate) folder_count_shortfalls: usize,
     pub(crate) subdirectories_mirrored: usize,
     pub(crate) directories_beyond_depth_cap: usize,
     pub(crate) subject_markers_stripped: usize,
@@ -220,6 +226,15 @@ pub(crate) fn print_dry_run_report(
     println!("plan_gate_unit_mismatches={}", gate.unit_mismatches);
     println!("plan_gate_violations={}", gate.violations());
     println!("source_open_errors={}", census.open_errors);
+    println!(
+        "source_messages_unreadable={}",
+        census.unreadable_messages.len()
+    );
+    println!("source_search_folders={}", census.search_folders);
+    println!(
+        "source_folder_count_shortfalls={}",
+        census.folder_count_shortfalls
+    );
     println!(
         "source_subdirectories_mirrored={}",
         census.subdirectories_mirrored

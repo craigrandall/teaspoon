@@ -37,10 +37,10 @@ use anyhow::{Context, Result, anyhow, bail};
 use sha2::{Digest, Sha256};
 
 use crate::archive::{
-    ATTACHMENT_EXTRACTED, ATTACHMENT_FAILED, ATTACHMENT_NOT_EXTRACTED, AttachmentRecord,
-    BODY_HTML_NAME, BODY_RTF_NAME, BODY_TXT_NAME, BodyOutcome, ChildRecord, FOLDER_JSON_NAME,
-    FolderMetadata, KIND_ARCHIVE_ROOT, NameRecord, RootCounts, RootRecord, RootSpec, ScopeRecord,
-    SourceRecord, TOOL_NAME, adjustment_names, method_label, to_json,
+    AttachmentRecord, BODY_HTML_NAME, BODY_RTF_NAME, BODY_TXT_NAME, BodyOutcome, ChildRecord,
+    FOLDER_JSON_NAME, FolderMetadata, METADATA_JSON_NAME, NameRecord, PstIdentity, RootCounts,
+    RootRecord, RootSpec, ScopeRecord, SourceRecord, TOOL_NAME, Unread, adjustment_names,
+    failed_metadata, method_label, to_json,
 };
 use crate::body::{BodySource, LossReason};
 use crate::dry_run::{SourceKind, classify_source, input_leaf_name, root_stem, root_units};
@@ -62,7 +62,15 @@ use crate::stage::{
     Disposition, STAGING_TAIL_UNITS, SourceFailure, StagedFile, Stager, StreamOutcome, hash_file,
     hex, join_path,
 };
-use crate::vocab::{EXPORT_STATE_FINISHED, EXPORT_STATE_IN_PROGRESS};
+use crate::vocab::{
+    ATTACHMENT_EXTRACTED, ATTACHMENT_FAILED, ATTACHMENT_NOT_EXTRACTED,
+    ATTACHMENT_REASON_BY_REFERENCE, ATTACHMENT_REASON_DATA_LENGTH_MISMATCH,
+    ATTACHMENT_REASON_DATA_READ_FAILED, ATTACHMENT_REASON_DATA_STREAM_MISSING,
+    ATTACHMENT_REASON_EMBEDDED_UNREADABLE, ATTACHMENT_REASON_EMBEDDED_UNSUPPORTED,
+    ATTACHMENT_REASON_METHOD_NONE, ATTACHMENT_REASON_METHOD_UNREADABLE,
+    ATTACHMENT_REASON_METHOD_UNRECOGNIZED, ATTACHMENT_REASON_OLE_OBJECT, EXPORT_STATE_FINISHED,
+    EXPORT_STATE_IN_PROGRESS, KIND_ARCHIVE_ROOT,
+};
 
 mod nested;
 
@@ -219,6 +227,12 @@ pub(crate) struct ExportReport {
     /// Source files or directory entries that could not be opened or read and are therefore not
     /// in the export (directory input; a single unopenable file is an error instead).
     source_open_errors: usize,
+    /// Top-level messages that could not be read, written as `failed` records.
+    messages_failed: usize,
+    /// PST search folders met in the IPM subtree, and folders whose tables gave less than the
+    /// folder says it holds.
+    search_folders: usize,
+    folder_count_shortfalls: usize,
     /// Associated items the PST walk skipped; written to the root `counts`.
     associated_items_skipped: usize,
     /// Directories not entered because they lie below the directory depth cap.
@@ -330,6 +344,12 @@ fn print_export_report(r: &ExportReport) {
     }
     println!("export_root_units={}", r.root_units);
     println!("export_source_open_errors={}", r.source_open_errors);
+    println!("export_messages_failed={}", r.messages_failed);
+    println!("export_source_search_folders={}", r.search_folders);
+    println!(
+        "export_source_folder_count_shortfalls={}",
+        r.folder_count_shortfalls
+    );
     println!(
         "export_source_directories_beyond_depth_cap={}",
         r.source_directories_beyond_depth_cap
@@ -539,7 +559,10 @@ fn source_record(input: &Path, files: &MsgFileMap, hash: bool) -> Result<SourceR
     let mut listing = Sha256::new();
     for (rel, path) in &entries {
         if hash {
-            let (digest, size) = sha256_file(path)?;
+            // A file that cannot be read (its message is a `failed` record) is listed as such
+            // rather than ending the run.
+            let (digest, size) =
+                sha256_file(path).unwrap_or_else(|_| ("unreadable".to_string(), 0));
             total += size;
             listing.update(rel.as_bytes());
             listing.update(b"\t");
@@ -601,11 +624,11 @@ fn stage_by_value(
     let (mut data, declared) = match reader.open_data(index) {
         DataOpen::Stream { data, declared } => (data, declared),
         DataOpen::Missing { label } => {
-            fail_unreadable(report, record, "data_stream_missing", label);
+            fail_unreadable(report, record, ATTACHMENT_REASON_DATA_STREAM_MISSING, label);
             return Ok(());
         }
         DataOpen::ReadFailed { label } => {
-            fail_unreadable(report, record, "data_read_failed", label);
+            fail_unreadable(report, record, ATTACHMENT_REASON_DATA_READ_FAILED, label);
             return Ok(());
         }
     };
@@ -621,8 +644,8 @@ fn stage_by_value(
         StreamOutcome::SourceFailed(failure) => {
             record.status = ATTACHMENT_FAILED;
             record.reason = Some(match failure {
-                SourceFailure::ReadError => "data_read_failed",
-                SourceFailure::LengthMismatch => "data_length_mismatch",
+                SourceFailure::ReadError => ATTACHMENT_REASON_DATA_READ_FAILED,
+                SourceFailure::LengthMismatch => ATTACHMENT_REASON_DATA_LENGTH_MISMATCH,
             });
             report.attachments_failed += 1;
         }
@@ -706,18 +729,23 @@ fn stage_attachments(
                 Some(ATTACH_METHOD_BY_VALUE) => {
                     stage_by_value(stager, entry, index, reader, report, &mut record)?;
                 }
-                Some(ATTACH_METHOD_NONE) => record.reason = Some("method_none"),
+                Some(ATTACH_METHOD_NONE) => record.reason = Some(ATTACHMENT_REASON_METHOD_NONE),
                 Some(
                     ATTACH_METHOD_BY_REFERENCE
                     | ATTACH_METHOD_BY_REFERENCE_RESOLVE
                     | ATTACH_METHOD_BY_REFERENCE_ONLY,
-                ) => record.reason = Some("by_reference"),
-                Some(ATTACH_METHOD_OLE) => record.reason = Some("ole_object"),
+                ) => record.reason = Some(ATTACHMENT_REASON_BY_REFERENCE),
+                Some(ATTACH_METHOD_OLE) => record.reason = Some(ATTACHMENT_REASON_OLE_OBJECT),
                 Some(ATTACH_METHOD_EMBEDDED_MESSAGE) => {
-                    record.reason = Some("embedded_message_unreadable");
+                    // A PST reader opens no embedded message; a `.msg` one that gets here has
+                    // no message storage it could open.
+                    record.reason = Some(match reader {
+                        AttachmentReader::Pst(_) => ATTACHMENT_REASON_EMBEDDED_UNSUPPORTED,
+                        AttachmentReader::Msg(_) => ATTACHMENT_REASON_EMBEDDED_UNREADABLE,
+                    });
                 }
-                Some(_) => record.reason = Some("method_unrecognized"),
-                None => record.reason = Some("method_unreadable"),
+                Some(_) => record.reason = Some(ATTACHMENT_REASON_METHOD_UNRECOGNIZED),
+                None => record.reason = Some(ATTACHMENT_REASON_METHOD_UNREADABLE),
             }
         }
         records.push(record);
@@ -736,6 +764,43 @@ struct ArchiveInput<'a> {
     plan: &'a Plan,
     policy: &'a Policy,
     sources: &'a ExportSources,
+    /// Source IDs of the messages the planner could not read: written as `failed`, not reopened.
+    unreadable: &'a BTreeSet<u64>,
+}
+
+/// One opened message: its content, its attachment reader, and its PST identity.
+type Opened = (
+    MessageContent,
+    AttachmentReader<'static>,
+    Option<PstIdentity>,
+);
+
+/// Opens one planned message for staging. An error means the message cannot be read.
+fn open_planned(
+    sources: &ExportSources,
+    source_id: u64,
+    report: &mut ExportReport,
+) -> Result<Opened> {
+    match sources {
+        ExportSources::Msg(files) => {
+            let path = files
+                .get(&source_id)
+                .ok_or_else(|| anyhow!("internal error: a planned message has no file"))?;
+            let OpenMessage {
+                content,
+                attachments,
+            } = open_message(path)?;
+            Ok((content, AttachmentReader::Msg(attachments), None))
+        }
+        ExportSources::Pst(pst) => {
+            let opened = pst.open_message(source_id, &mut report.pst_notes)?;
+            Ok((
+                opened.content,
+                AttachmentReader::Pst(opened.attachments),
+                Some(opened.identity),
+            ))
+        }
+    }
 }
 
 /// Renders every file of the archive and hands it to the stager the moment it exists, so only
@@ -754,6 +819,7 @@ fn stage_archive(
         plan,
         policy,
         sources,
+        unreadable,
     } = *archive;
     let mut folders = BTreeMap::new();
     let mut messages = BTreeMap::new();
@@ -804,6 +870,7 @@ fn stage_archive(
             counts: RootCounts {
                 folders: plan.counters.folders,
                 messages: plan.counters.messages,
+                messages_failed: 0,
                 attachments_extracted: 0,
                 attachment_files_not_written: plan.counters.attachment_files,
                 embedded_messages_extracted: 0,
@@ -843,31 +910,39 @@ fn stage_archive(
                 let message = messages
                     .get(&entry.source_id)
                     .ok_or_else(|| anyhow!("internal error: a planned message has no source"))?;
-                let (content, mut reader, source_file, pst_identity) = match sources {
+                let source_file = match sources {
                     ExportSources::Msg(files) => {
                         let path = files.get(&entry.source_id).ok_or_else(|| {
                             anyhow!("internal error: a planned message has no file")
                         })?;
-                        let OpenMessage {
-                            content,
-                            attachments,
-                        } = open_message(path)?;
-                        (
-                            content,
-                            AttachmentReader::Msg(attachments),
-                            relative_source_name(input, path),
-                            None,
-                        )
+                        relative_source_name(input, path)
                     }
-                    ExportSources::Pst(pst) => {
-                        let opened = pst.open_message(entry.source_id, &mut report.pst_notes)?;
-                        (
-                            opened.content,
-                            AttachmentReader::Pst(opened.attachments),
-                            input_leaf_name(input),
-                            Some(opened.identity),
-                        )
-                    }
+                    ExportSources::Pst(_) => input_leaf_name(input),
+                };
+                let opened = if unreadable.contains(&entry.source_id) {
+                    None
+                } else {
+                    open_planned(sources, entry.source_id, report).ok()
+                };
+                let Some((content, mut reader, pst_identity)) = opened else {
+                    // The message cannot be read: its directory holds the record alone.
+                    let pst_identity = match sources {
+                        ExportSources::Pst(pst) => pst.message_identity(entry.source_id),
+                        ExportSources::Msg(_) => None,
+                    };
+                    let unread = Unread {
+                        source_file: &source_file,
+                        subject: message.subject.as_deref(),
+                        time_filetime: message.time,
+                        directory: name_record(entry),
+                    };
+                    stager.add(
+                        rel_with(&entry.components, METADATA_JSON_NAME),
+                        to_json(&failed_metadata(unread, pst_identity))?.as_bytes(),
+                    )?;
+                    report.messages_failed += 1;
+                    report.message_directories += 1;
+                    continue;
                 };
                 // The attachments, `message.md`, `metadata.json`, and the kept body files, in
                 // that order; embedded messages are staged by the same function, one level
@@ -899,6 +974,7 @@ fn stage_archive(
         .counters
         .embedded_messages
         .saturating_sub(report.embedded_messages_extracted);
+    root.record.counts.messages_failed = report.messages_failed;
     root.record.counts.attachments_extracted = report.attachments_extracted;
     root.record.counts.attachment_files_not_written = report.attachments_not_extracted;
     root.record.counts.embedded_messages_extracted = report.embedded_messages_extracted;
@@ -1120,6 +1196,8 @@ pub(crate) fn run_export(
         pst_password: census.pst_password.map(|outcome| outcome.key()),
         root_units: policy.root_units,
         source_open_errors: census.open_errors,
+        search_folders: census.search_folders,
+        folder_count_shortfalls: census.folder_count_shortfalls,
         associated_items_skipped: census.associated_items_skipped,
         source_directories_beyond_depth_cap: census.directories_beyond_depth_cap,
         pst_names_from_object: census.attachment_names_from_object,
@@ -1187,6 +1265,7 @@ pub(crate) fn run_export(
         plan: &plan,
         policy: &policy,
         sources: &sources,
+        unreadable: &census.unreadable_messages,
     };
     let root = match stage_archive(&archive, source, &mut report, &mut stager) {
         Ok(root) => root,
@@ -1253,6 +1332,16 @@ pub(crate) fn run_export(
         // Content-free: the counts are in the report above; no name or path is printed.
         eprintln!(
             "warning: some input was not exported and is not in the archive (see the export_source_* counts)"
+        );
+    }
+    if report.messages_failed > 0 {
+        eprintln!(
+            "warning: some messages could not be read; each is recorded as failed (see export_messages_failed)"
+        );
+    }
+    if report.folder_count_shortfalls > 0 {
+        eprintln!(
+            "warning: some folders hold less than they say; messages or subfolders may be missing (see export_source_folder_count_shortfalls)"
         );
     }
     if report.readback_mismatches > 0 {
@@ -2050,6 +2139,12 @@ mod tests {
             meta["status_reasons"]
                 .as_array()
                 .unwrap()
+                .contains(&serde_json::json!("body_form_unreadable"))
+        );
+        assert!(
+            meta["status_reasons"]
+                .as_array()
+                .unwrap()
                 .contains(&serde_json::json!("formatted_bodies_not_converted"))
         );
         let _ = std::fs::remove_dir_all(&dir);
@@ -2632,6 +2727,92 @@ mod tests {
     }
 
     #[test]
+    fn a_message_that_cannot_be_read_gets_a_failed_record() {
+        let dir = temp_dir("failed");
+        let input = dir.join("in");
+        std::fs::create_dir_all(&input).unwrap();
+        write_msg(&input.join("a.msg"), "Good", Some("Hello"), false);
+        std::fs::write(input.join("b.msg"), b"not a compound file").unwrap();
+        // A compound file with no properties stream is not a message either.
+        drop(cfb::create(input.join("c.msg")).expect("create CFB"));
+        let out = dir.join("out");
+        assert_eq!(
+            export(&input, &out, &opts(false, false)),
+            ExportStatus::Completed
+        );
+        let files = tree_files(&out);
+        let first = meta_of(&files, "in/(no subject)/metadata.json");
+        assert_eq!(first["kind"], "message");
+        assert_eq!(first["source_file"], "b.msg");
+        assert_eq!(first["status"], "failed");
+        assert_eq!(
+            first["status_reasons"],
+            serde_json::json!(["message_unreadable"])
+        );
+        for field in [
+            "subject",
+            "internet_message_id",
+            "time_filetime",
+            "body",
+            "envelope",
+            "attachments_not_extracted",
+            "attachments",
+        ] {
+            assert!(first[field].is_null(), "{field}");
+        }
+        let second = meta_of(&files, "in/(no subject) (02)/metadata.json");
+        assert_eq!(second["source_file"], "c.msg");
+        assert!(!files.contains_key("in/(no subject)/message.md"));
+        let root = meta_of(&files, "in/folder.json");
+        assert_eq!(root["root"]["counts"]["messages"], 3);
+        assert_eq!(root["root"]["counts"]["messages_failed"], 2);
+        assert_eq!(root["children"].as_array().unwrap().len(), 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_message_that_becomes_unreadable_after_planning_keeps_its_planned_name() {
+        let dir = temp_dir("gone");
+        let input = dir.join("in");
+        std::fs::create_dir_all(&input).unwrap();
+        write_msg(&input.join("a.msg"), "Kept name", Some("Hello"), true);
+        let out = dir.join("out");
+        let policy = Policy::new(root_units(&out, "in").unwrap());
+        let (tree, census, files) = build_msg_export_source(&input).unwrap();
+        let plan = plan_export(&tree, &policy);
+        let source = source_record(&input, &files, true).unwrap();
+        std::fs::write(input.join("a.msg"), b"no longer a compound file").unwrap();
+        let sources = ExportSources::Msg(files);
+        let mut report = ExportReport::default();
+        let mut stager = Stager::begin(&out).unwrap();
+        let archive = ArchiveInput {
+            input: &input,
+            tree: &tree,
+            plan: &plan,
+            policy: &policy,
+            sources: &sources,
+            unreadable: &census.unreadable_messages,
+        };
+        let root = stage_archive(&archive, source, &mut report, &mut stager).unwrap();
+        assert_eq!(report.messages_failed, 1);
+        assert_eq!(root.record.counts.messages_failed, 1);
+        assert_eq!(root.record.counts.attachment_files_not_written, 1);
+        stager.discard();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_single_file_that_cannot_be_read_is_an_error_not_a_failed_record() {
+        let dir = temp_dir("single-bad");
+        let input = dir.join("b.msg");
+        std::fs::write(&input, b"not a compound file").unwrap();
+        let out = dir.join("out");
+        assert!(run_export(&input, &out, &opts(false, false), &mut never_asked).is_err());
+        assert!(!out.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn the_streamed_export_hashes_the_tree_exactly_as_the_files_on_disk_do() {
         // Independent of the stager: the documented formula applied to the exported tree.
         let dir = temp_dir("treeformula");
@@ -2652,7 +2833,7 @@ mod tests {
         let out_b = archive_dir.join("out");
         let stem = root_stem(&input);
         let policy = Policy::new(root_units(&out_b, &stem).unwrap());
-        let (tree, _census, sources) = build_msg_export_source(&input).unwrap();
+        let (tree, census, sources) = build_msg_export_source(&input).unwrap();
         let plan = plan_export(&tree, &policy);
         let source = source_record(&input, &sources, true).unwrap();
         let sources = ExportSources::Msg(sources);
@@ -2664,6 +2845,7 @@ mod tests {
             plan: &plan,
             policy: &policy,
             sources: &sources,
+            unreadable: &census.unreadable_messages,
         };
         stage_archive(&archive, source, &mut report, &mut stager).unwrap();
         assert_eq!(stager.tree_hash(), on_disk);
