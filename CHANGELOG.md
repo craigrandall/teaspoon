@@ -2,6 +2,7 @@
 
 One line per tag, newest first. A line says what changed and whether the archive format changed (an archive written by an earlier version is then replaced by re-exporting). The files each release touched, the results as reported, and the tree hashes are in [docs/history/change-history.md](docs/history/change-history.md), kept verbatim, and the evidence is in [docs/verification/m4-results.md](docs/verification/m4-results.md). The entries for the tags between the M4e-0 harness and `v0.1.31` (the converter and body ADRs, and the pure body module at `v0.1.30`) are recorded in [docs/plans/m4-plan.md](docs/plans/m4-plan.md).
 
+- **v0.1.47** (2026-12-11): M4g-1, failed records and closed status and reason values
 - **v0.1.46** (2026-11-24): a PST attachment's name is the long name in the attachment table, else the long name on the attachment object (`src/pst_names.rs`); attachment names and files, `cid:` link targets, a few message directory names, and the tree hash change, so earlier PST exports are superseded. Plan decision 22.
 - **v0.1.45** (2026-11-20): `cfb`, `compressed-rtf`, `serde_json`, and `unicode-normalization` are pinned with `=` to the versions already locked; nothing resolves differently. Plan decision 18.
 - **v0.1.44** (2026-11-18): a PST export carries the envelope (`src/envelope_props.rs`, `src/pst_envelope.rs`; new `export_pst_envelope_*` report keys); the archive format is unchanged, but earlier PST archives lack the envelope and are replaced by re-exporting.
