@@ -1,8 +1,8 @@
 # Archive schema 1.0
 
-Status: **proposed**: the owner approved the M4g proposal as recommended on 2026-11-21, and the decisions it implements are recorded in the accepted [schema freeze ADR](../../ADRs/archive-schema-freeze-closed-lists-and-content-identity.md). This document is the normative text from schema `1.0`. **Not implemented**: it describes what the code writes after M4g-1 and M4g-2; until then [`docs/export.md`](../export.md) (Output format) describes what `tsp` writes, the `0.1-draft` schema. Section 13 lists every difference from the `0.1-draft` schema that release `v0.1.46` writes, and section 14 lists what is still open. The content-hash field set (section 9) was confirmed as final for schema `1.0` on 2026-12-04, on the evidence of the Q11 re-run after the names fix.
+Status: **proposed**: the owner approved the M4g proposal as recommended on 2026-11-21, and the decisions it implements are recorded in the accepted [schema freeze ADR](../../ADRs/archive-schema-freeze-closed-lists-and-content-identity.md). This document is the normative text from schema `1.0`. **Partly implemented**: release `v0.1.47` (M4g-1) writes the statuses, reasons, `failed` records, null sections, `export_state`, `scope`, the renamed and new counts, and `body.rtf_kind`, and tests the closed lists of section 10 against `src/vocab.rs`; M4g-2 (`content_sha256`, the value `1.0`, goldens, the remaining lists) is not written. [`docs/export.md`](../export.md) (Output format) describes what `tsp` writes, the `0.1-draft` schema. Section 13 lists every difference that is left, and section 14 lists what is still open. The content-hash field set (section 9) was confirmed as final for schema `1.0` on 2026-12-04, on the evidence of the Q11 re-run after the names fix.
 
-Verified against: `src/archive.rs`, `src/export.rs`, `src/export/nested.rs`, `src/body.rs`, `src/naming.rs`, `src/rtf_deencap.rs`, `src/pst_export.rs`, `src/pst_attachments.rs`, and `src/source_pst.rs` at tag `v0.1.45` (commit `67ab8ac`; the last two on GitHub `main`), and the `outlook-pst` crate's `messaging/message.rs` (GitHub `main`, not the pinned `1.2.0` tag). Re-based on `v0.1.46` on 2026-12-04: that release changed only values that follow from PST attachment names, and the labels of the closed lists (the adjustments and the body loss and preprocessing labels) were cross-checked against the `v0.1.46` sources; field order and types were not re-read.
+Verified against: `src/archive.rs`, `src/export.rs`, `src/export/nested.rs`, `src/body.rs`, `src/naming.rs`, `src/rtf_deencap.rs`, `src/pst_export.rs`, `src/pst_attachments.rs`, and `src/source_pst.rs` at tag `v0.1.45` (commit `67ab8ac`; the last two on GitHub `main`), and the `outlook-pst` crate's `messaging/message.rs` (GitHub `main`, not the pinned `1.2.0` tag). Re-based on `v0.1.46` on 2026-12-04: that release changed only values that follow from PST attachment names, and the labels of the closed lists (the adjustments and the body loss and preprocessing labels) were cross-checked against the `v0.1.46` sources; field order and types were not re-read. Re-checked at `v0.1.47` (2026-12-11): the registry test in `src/vocab.rs` compares the lists of section 10 that the code owns with this document, and the exports of the `.msg` corpus, the tester, and `crkb.pst` were run (see `docs/verification/m4-results.md`).
 
 ## 1. What this document is
 
@@ -13,7 +13,7 @@ A schema is a promise to readers that outlive the tool. This document promises o
 ## 2. Version
 
 - `schema_version` is the string `"1.0"` in every JSON file, one value for the whole archive. The part before the dot is the **major** (breaking changes), the part after it the **minor** (additive changes).
-- Through release `v0.1.46` the value was `"0.1-draft"`. Such archives carry no compatibility promise; `tsp` neither reads nor migrates them, and they are re-exported.
+- Through release `v0.1.47` the value was `"0.1-draft"`. Such archives carry no compatibility promise; `tsp` neither reads nor migrates them, and they are re-exported.
 - A reader must refuse a major it does not know. `tsp`'s one reader is the ownership check of the export: a target whose root `folder.json` has an unknown major is refused with `refused_target_newer_schema`, even with `--overwrite`; `0.1-draft` and `1.x` count as owned.
 
 ## 3. Layout
@@ -366,25 +366,21 @@ Not closed lists: `tool` (always `teaspoon`), `tool_version`, `converter.name`, 
 - Tree hashes and byte-identity across tool versions (the root `folder.json` carries `tool_version`) and across output roots of different length. Within one tool version and one root length, two exports of one input are byte-identical.
 - The kept body files and attachments: byte copies of source content.
 
-## 13. Differences from `0.1-draft` as written by `v0.1.46`
+## 13. Differences between `0.1-draft` as written by `v0.1.47` and schema `1.0`
 
-Release `v0.1.46` differs from `v0.1.45` only in values that follow from PST attachment names (the names, the attachment file names, `cid:` link targets, and a few directory names), not in the shape of any file. Everything not listed here keeps its field, order, type, and meaning.
+Release `v0.1.47` (M4g-1) already writes: `status` derived by the rule in section 8, with `other_properties_not_preserved` gone; `failed` and the reasons `message_unreadable`, `recipients_incomplete`, `body_form_unreadable`, and `embedded_message_unsupported`; the depth-capped record in the common field set (`internet_message_id`, `time_filetime`, `body`, `envelope`, and `attachments`, null where not read); `body`, `envelope`, `attachments`, and `attachments_not_extracted` null for a message that was not read; `body.rtf_kind`; and the root's `export_state` (values `finished` and `in_progress`, in place of `status`), `scope`, and counts (`counts.attachments_not_extracted` renamed `attachment_files_not_written`; `messages_failed`, `embedded_messages_extracted`, and `associated_items_skipped` added). The statuses, reasons, kinds, export states, and scope lists are in `src/vocab.rs`. Everything not listed here keeps its field, order, type, and meaning.
+
+What is left for M4g-2:
 
 1. `schema_version` is `"1.0"`.
-2. `status` is derived by the rule in section 8; `other_properties_not_preserved` is removed from `status_reasons`; `message_unreadable`, `recipients_incomplete`, and `body_form_unreadable` are new; `failed` is produced.
-3. The depth-capped record (`CappedEmbedded` in `export/nested.rs`) takes the common field set: it gains `internet_message_id`, `time_filetime`, `body`, `envelope`, `attachments`, and `content_sha256`, null where not read.
-4. `content_sha256` is new (field 13).
-5. `body.rtf_kind` is new, after `body.decoding`.
-6. Attachment reason `embedded_message_unsupported` is new; a PST embedded message gets it instead of `embedded_message_unreadable`.
-7. `body`, `envelope`, `attachments`, and `attachments_not_extracted` may be null.
-8. Root: `status` becomes `export_state` with the values `finished` and `in_progress`; `counts.attachments_not_extracted` is renamed `attachment_files_not_written`; `counts` gains `messages_failed`, `embedded_messages_extracted`, and `associated_items_skipped`; `scope` is new.
-9. The ownership check reads `schema_version` (section 2).
-10. Not a schema change: every closed list moves into one `src/vocab.rs`, replacing the string literals in `export.rs`, `export/nested.rs`, and `archive.rs`.
+2. `content_sha256` is new (field 13), also on the depth-capped record.
+3. The ownership check reads `schema_version` (section 2).
+4. Not a schema change: the other closed lists (the adjustments, the body loss and preprocessing labels, the methods, the source kinds, and the RTF kinds) move into `src/vocab.rs`, replacing the string literals in `export.rs`, `export/nested.rs`, and `archive.rs`, and the registry test covers them.
 
 ## 14. Open points
 
 1. **Attachment names (resolved in `v0.1.46`).** For a PST, `name.original` of an attachment is the long name in the attachment table when the row has one, else the long name stored on the attachment object (`src/pst_names.rs`); on the `crkb.pst` export the alias-shaped (8.3) names fell from 1,287 to 0. The schema's shape did not change, and the hash was re-checked on a fresh export (section 9).
-2. **Search folders.** `outlook-pst` 1.2.0 opens a search folder as a folder, so one listed inside the IPM subtree is walked, not skipped. A dry run and an export count them (`source_search_folders`, `export_source_search_folders`). If a real PST shows one, decide before `1.0` what the archive says about it.
-3. **`recipients_incomplete` (resolved).** The reason is set per message when a row is left out because its recipient type could not be read. `outlook-pst` fails a whole message when its recipient table cannot be read.
+2. **Search folders.** `outlook-pst` 1.2.0 opens a search folder as a folder, so one listed inside the IPM subtree is walked, not skipped. A dry run and an export count them (`source_search_folders`, `export_source_search_folders`); both are 0 on the tester and on `crkb.pst`. If a real PST shows one, decide before `1.0` what the archive says about it.
+3. **`recipients_incomplete` (resolved in `v0.1.47`).** The reason is set per message when a row is left out because its recipient type could not be read. `outlook-pst` fails a whole message when its recipient table cannot be read.
 4. **The hash field set** is confirmed (section 9; 2026-12-04) and changes only with a major version.
 5. **Cross-format equality** of `content_sha256` (a `.msg` and a PST copy of one message) is neither promised nor tested.

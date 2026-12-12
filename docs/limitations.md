@@ -1,6 +1,6 @@
 # Known limitations
 
-What is not exported, what is not shown, and what is not built, at tag `v0.1.46`. Each entry states the limit as it stands; what was run is in [verification/m4-results.md](verification/m4-results.md), and the earlier wording is in [history/known-limitations-narrative.md](history/known-limitations-narrative.md). What works is on [status.md](status.md).
+What is not exported, what is not shown, and what is not built, at tag `v0.1.47`. Each entry states the limit as it stands; what was run is in [verification/m4-results.md](verification/m4-results.md), and the earlier wording is in [history/known-limitations-narrative.md](history/known-limitations-narrative.md). What works is on [status.md](status.md).
 
 ## Not exported
 

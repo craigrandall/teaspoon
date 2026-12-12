@@ -70,6 +70,7 @@ Line two
     "preprocessing": [],
     "internet_codepage": null,
     "decoding": null,
+    "rtf_kind": null,
     "originals": [
       {
         "file": "body.txt",
@@ -105,14 +106,12 @@ Line two
   },
   "attachments_not_extracted": 0,
   "attachments": [],
-  "status": "partial",
-  "status_reasons": [
-    "other_properties_not_preserved"
-  ]
+  "status": "complete",
+  "status_reasons": []
 }
 ```
 
-In an archive made from the directory above, `source_file` would be `Hello World.msg` (the file's path relative to the input directory); the golden file uses `m.msg` because it comes from a single-file test. `status` is `partial` because properties the model does not carry yet are not preserved (`other_properties_not_preserved`, always listed); if any of the message's attachments were not extracted the reasons would also list `attachments_not_extracted`, and `formatted_bodies_not_converted` is listed when an HTML or RTF form existed but the body used is plain text or none (a failed conversion, an RTF with no encapsulated HTML, or an RTF that could not be decompressed). A converted body does not carry it. (Before v0.1.25 the always-present reason was `envelope_not_extracted`.)
+In an archive made from the directory above, `source_file` would be `Hello World.msg` (the file's path relative to the input directory); the golden file uses `m.msg` because it comes from a single-file test. `status` is `complete` because nothing in scope is missing (the properties no export keeps are declared once in the root `scope`, not on each message). A message would be `partial`, with its reasons, when a recipient row or its type could not be read (`recipients_incomplete`), when any of its attachments were not extracted (`attachments_not_extracted`), when a body form exists and was not kept (`body_form_unreadable`), or when an HTML or RTF form existed but the body used is plain text or none (`formatted_bodies_not_converted`:  an HTML or RTF form existed but the body used is plain text or none (a failed conversion, an RTF with no encapsulated HTML, or an RTF that could not be decompressed; a converted body does not carry it). A message that cannot be read at all is `failed` with the reason `message_unreadable`: its directory holds only `metadata.json`, and `body`, `envelope`, `attachments_not_extracted`, and `attachments` are null.
 
 For an HTML message the `body` object differs like this (illustrative, not a committed file):
 
@@ -123,6 +122,7 @@ For an HTML message the `body` object differs like this (illustrative, not a com
     "preprocessing": ["style", "title"],
     "internet_codepage": 1252,
     "decoding": { "code_pages": [1252], "replaced_code_pages": [] },
+    "rtf_kind": null,
     "originals": [
       { "file": "body.html", "bytes": 98, "sha256": "<64 hex digits>", "note": "as_stored" },
       { "file": "body.txt", "bytes": 11, "sha256": "<64 hex digits>", "note": null }
@@ -202,8 +202,8 @@ The `status_reasons` of that message would also list `attachments_not_extracted`
   ],
   "root": {
     "tool": "teaspoon",
-    "tool_version": "0.1.31",
-    "status": "complete",
+    "tool_version": "0.1.47",
+    "export_state": "finished",
     "source": {
       "kind": "msg_directory",
       "name": "mail",
@@ -216,15 +216,25 @@ The `status_reasons` of that message would also list `attachments_not_extracted`
     "counts": {
       "folders": 1,
       "messages": 3,
+      "messages_failed": 0,
       "attachments_extracted": 0,
-      "attachments_not_extracted": 0,
-      "embedded_messages_not_extracted": 0
+      "attachment_files_not_written": 0,
+      "embedded_messages_extracted": 0,
+      "embedded_messages_not_extracted": 0,
+      "associated_items_skipped": 0
+    },
+    "scope": {
+      "properties_not_preserved": [
+        "raw_property_bag",
+        "named_properties"
+      ],
+      "items_not_exported": []
     }
   }
 }
 ```
 
-While an export is running (and if it is interrupted) the root `status` is `incomplete`; the `complete` version replaces it last.
+While an export is running (and if it is interrupted) the root `export_state` is `in_progress`; the `finished` version replaces it last.
 
 ## Checked by hand against the ADRs
 
@@ -237,7 +247,7 @@ While an export is running (and if it is interrupted) the root `status` is `inco
 | Each folder's `children` lists exactly the folder and message directories it contains | Yes. |
 | Root `counts` equal what is on disk (1 folder, 3 messages) | Yes. |
 | Every JSON file has `schema_version`; no absolute path; no export-time value; LF line endings and a trailing newline | Yes (the tool version is the writer's version, not a time; the envelope times are the source's). The kept `body.*` files are exempt, as `body.kept_files_exempt_from_file_rules` says. |
-| Every gap is recorded (`status`, `status_reasons`, `attachments_not_extracted`, `attachments`, `body.loss`) | Yes. |
+| Every gap is recorded (`status`, `status_reasons`, `attachments_not_extracted`, `attachments`, `body.loss`, and the root `scope`) | Yes. |
 | Every kept body file's size and SHA-256 are in `body.originals` | Yes. |
 | Every extracted attachment's size and SHA-256 are in its `attachments` record | Yes for an archive with attachments (this example has none). |
 | Identity is in metadata, not in names | Partly: the export records `source_file` and the Internet message ID; folder and PST message identifiers and the content hash are decided in the identity ADR but not yet written. |

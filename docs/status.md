@@ -1,6 +1,6 @@
 # Status
 
-The state at tag `v0.1.46` (`Cargo.toml` 0.1.46). This page states only what holds today: a later release replaces the sentence it corrects. What is not shown, and the limits, are in [limitations.md](limitations.md); the history is in [../CHANGELOG.md](../CHANGELOG.md) and, release by release, in [history/status-by-milestone.md](history/status-by-milestone.md); the evidence is in [verification/m4-results.md](verification/m4-results.md).
+The state at tag `v0.1.47` (`Cargo.toml` 0.1.47). This page states only what holds today: a later release replaces the sentence it corrects. What is not shown, and the limits, are in [limitations.md](limitations.md); the history is in [../CHANGELOG.md](../CHANGELOG.md) and, release by release, in [history/status-by-milestone.md](history/status-by-milestone.md); the evidence is in [verification/m4-results.md](verification/m4-results.md).
 
 ## Stages
 
@@ -10,8 +10,8 @@ The state at tag `v0.1.46` (`Cargo.toml` 0.1.46). This page states only what hol
 | M1 PST feasibility spike | complete, within the public API of `outlook-pst` v1.2.0 |
 | M2 MSG ingestion spike | complete |
 | M3 MSG value extraction and default-path graduation | complete; the in-house MS-OXMSG parser is the default `.msg` path |
-| M4 normalized model and deterministic Markdown archive | in progress; the code is at `v0.1.46` |
-| M4g metadata stage | decided (the accepted [schema freeze ADR](../ADRs/archive-schema-freeze-closed-lists-and-content-identity.md)) and not implemented; the proposed schema is [archive-schema-1.md](schema/archive-schema-1.md); until it ships the field-level schemas stay drafts (`schema_version` `0.1-draft`); see [the plan](plans/m4-plan.md) |
+| M4 normalized model and deterministic Markdown archive | in progress; the code is at `v0.1.47` |
+| M4g metadata stage | M4g-1 is released in `v0.1.47`: the closed lists in `src/vocab.rs` (tested against the registry in [archive-schema-1.md](schema/archive-schema-1.md)), `failed` messages, the new reasons, `export_state`, and `scope`. M4g-2 (the content hash, `schema_version` `1.0`, a golden file per file kind) is decided in the accepted [schema freeze ADR](../ADRs/archive-schema-freeze-closed-lists-and-content-identity.md) and not implemented; until it ships the field-level schemas stay drafts (`schema_version` `0.1-draft`); see [the plan](plans/m4-plan.md) |
 
 ## What works
 
@@ -22,6 +22,7 @@ The state at tag `v0.1.46` (`Cargo.toml` 0.1.46). This page states only what hol
 - **Code pages.** `PT_STRING8` text, HTML, and RTF decode through 31 Microsoft code pages (`encoding_rs`, `src/codepage.rs`, pinned `=0.8.35`); Windows-1252, ISO-8859-1, US-ASCII, and UTF-8 are in-house. Bytes that cannot be decoded become U+FFFD and are counted in bytes. `body.decoding` records the code pages in effect and those with replaced bytes.
 - **Envelope.** The sender, the "on behalf of" identity, the To, Cc, and Bcc recipients, the date, importance, sensitivity, the conversation fields, and the transport headers are shown as a header list in `message.md` and recorded in the `envelope` object of `metadata.json`: for `.msg` input since M4d, for a PST since `v0.1.44` (recipients keep the table's order; a recipient row that cannot be read is counted and the export goes on).
 - **Attachments.** Each by-value attachment is copied in chunks of 256 KiB to `attachments/<planned name>` and hashed as it is written, so memory does not grow with its size. Each is recorded in the `attachments` array of `metadata.json` with its method, status, and reason (extracted, not extracted with a reason, or failed with a reason) and an `inline` marker. A `cid:` link in `message.md` is rewritten to the extracted file when exactly one extracted attachment of the message has that content ID; any other link stays as written and is counted. For `.msg` input an embedded message is written as a nested message folder under `<message>/attachments/<name>/`: three levels in full, and a message at the next level gets only a `metadata.json` that says it was not expanded (`embedded_depth_capped`).
+- **Unreadable messages.** A message that cannot be read is not dropped: its directory holds a `metadata.json` with `status` `failed`, the reason `message_unreadable`, and `body`, `envelope`, and `attachments` null, and it is counted in `messages_failed` (`export_messages_failed` in the report) and warned about on standard error; the exit status is unchanged. A `.msg` file is unreadable when it is not a compound file, has no root properties stream, or makes the reader panic (a single `.msg` input that cannot be read is still an error of the run). A message is `partial` with `recipients_incomplete` when a recipient row or its type could not be read, with `body_form_unreadable` when a body form exists and was not kept, and with `attachments_not_extracted` when an attachment record has another status than `extracted`; a PST embedded message is recorded as `embedded_message_unsupported`.
 - **PST attachment names.** A PST attachment's name is the long name in the attachment table when it has one, else the long name stored on the attachment object (by-value attachments; `src/pst_names.rs`).
 - **Password-protected PST.** A PST that carries a password is refused unless the password is in `TSP_PST_PASSWORD` and verifies (ASCII passwords only); a refusal prints nothing and exits with status 2. The check is policy, not protection: the data can be read without the password.
 - **Verification.** `--verify`, `--verify-envelope`, `--verify-deencap`, `--verify-bodies`, and `--verify-attachments` compare the `.msg` side with `msg_parser` and print counts only. `msg_parser` is the oracle only: no default path calls it, there is no runtime fallback flag, and it stays a normal (non-dev) dependency because these harnesses ship in the binary. The PST envelope was compared with Classic Outlook's own reading, with scripts outside the crate (see [../tools/README.md](../tools/README.md)).
@@ -29,11 +30,11 @@ The state at tag `v0.1.46` (`Cargo.toml` 0.1.46). This page states only what hol
 
 ## Not exported yet
 
-OLE objects and by-reference attachments (recorded as not extracted, with a reason), the remaining message properties (recorded as `other_properties_not_preserved`), and, for a PST, embedded messages and OLE objects (the crate cannot read them).
+OLE objects and by-reference attachments (recorded as not extracted, with a reason), the remaining message properties (declared once in the root `scope`, `properties_not_preserved`), and, for a PST, embedded messages and OLE objects (the crate cannot read them).
 
 ## Decided and not built
 
-- The content hash (decided in the [schema freeze ADR](../ADRs/archive-schema-freeze-closed-lists-and-content-identity.md)) is not written by any code.
+- The content hash and the value `1.0` of `schema_version` (decided in the [schema freeze ADR](../ADRs/archive-schema-freeze-closed-lists-and-content-identity.md)) are not written by any code, and the lists for the adjustments, the body loss and preprocessing labels, the methods, and the source kinds are not yet in `src/vocab.rs` (M4g-2).
 - The naming ADR's rule L4 steps 4 and 5 (flattening over-budget folder chains; a hash-based last-resort name) and its opt-in `--long-paths` and `--max-relative-path N` are not implemented.
 - The temporary spike modes (`--spike-attachments`, `--spike-hash-file`, `--spike-names-file`) are still in the binary (`src/spike_pst_attachments.rs`) and are not contained.
 

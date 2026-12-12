@@ -31,7 +31,7 @@ cargo run --release -- .\sample.pst --out .\tsp-out                  # export
 
 ## Status
 
-Version 0.1.46. The archive schema is still `0.1-draft`. Not exported yet: OLE objects, by-reference attachments, and, for a PST, embedded messages and OLE objects (each is counted or recorded as not extracted).
+Version 0.1.47. The archive schema is still `0.1-draft`. Not exported yet: OLE objects, by-reference attachments, and, for a PST, embedded messages and OLE objects (each is counted or recorded as not extracted).
 
 ## Documentation
 

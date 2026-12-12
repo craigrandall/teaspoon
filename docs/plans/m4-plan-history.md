@@ -1,6 +1,16 @@
-# M4 plan history (what changed, v2 to v4.34)
+# M4 plan history (what changed, v2 to v4.35)
 
-*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35 and v4.36. The newest entry stays in the plan.*
+*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, and v4.37. The newest entry stays in the plan.*
+
+## What changed from v4.35
+
+1. **Decisions recorded (owner, 2026-12-04, as advised).** The M4g decisions approved on 2026-11-21 are one accepted ADR, [`ADRs/archive-schema-freeze-closed-lists-and-content-identity.md`](../../ADRs/archive-schema-freeze-closed-lists-and-content-identity.md) (version string, closed lists, evolution policy, content identity). It supersedes in part the file-contract ADR (rule 5, rule 6, the evolution policy) and the identity ADR (point 5); each of them gets one dated status-history line. The Q11 field set of `content_sha256` is confirmed as final for schema `1.0` on the re-run after the names fix (533 of 558 groups identical, against 458 before; 25 differ in content).
+2. **Schema document.** [`docs/schema/archive-schema-1.md`](../schema/archive-schema-1.md) is added: proposed, not implemented, re-based on `v0.1.46`. Nothing in the code changed, so `docs/status.md` and `docs/limitations.md` only gain pointers.
+3. **ADR rules.** `ADRs/_README.md` gains the partial-supersession rule (the new ADR names the points it supersedes; the older ADR stays `accepted` with one dated line and a new `date`); `tools/adr_check.py` checks that the linked ADR exists.
+4. **Documentation structure (merged 2026-12-03).** One-page `README.md`; `docs/status.md`, `docs/limitations.md`, `docs/cli.md`, `docs/export.md`, `docs/design-and-privacy.md`, a generated `docs/modules.md`, and a one-line-per-tag `CHANGELOG.md`; superseded text kept verbatim in `docs/history/`; the documentation checks and the verification scripts in `tools/`; the CI job `docs`. The rules are in `docs/CONTRIBUTING.md` and `ADRs/_README.md`.
+5. **Corrections.** Q11 is no longer open (the rules document's last open question, the risk entry, and the owner's list say so); the plan's M4g stage and its ADR table name the new ADR; `identical_to` is not part of schema `1.0`.
+6. **Documents.** This plan (v4.36); the schema document; the new ADR; the file-contract and identity ADRs (a status-history line and `date` each; the identity ADR's Confirmation now says the PST identifiers have been written since `v0.1.41`); `ADRs/_README.md`; `docs/CONTRIBUTING.md`; `docs/status.md`, `docs/limitations.md`, `docs/export.md`; `tools/adr_check.py` and `tools/docs_check.py`.
+7. **Still open.** M4g-1 and M4g-2 (next: the code that makes decisions 1 to 5 true); what the v0.1.46 entry listed as open (decisions 19 and 21, an ANSI refusal fixture, the BSD-3-Clause notice for a distributed binary, the temporary spike module).
 
 ## What changed from v4.34
 

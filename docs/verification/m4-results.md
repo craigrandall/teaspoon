@@ -1445,3 +1445,43 @@ The tester's dry run, run at 0.1.45 on the same build, also equals its export (1
 It shows that a PST attachment's name is now the attachment's own name wherever the object reads, on the two PSTs available, with nothing else in the archive changed apart from what a longer name must change. It does not show: that a table's long name always equals the object's; the time a dry run of a large PST now takes (planning reads each affected attachment once more); names of embedded-message, OLE, and by-reference attachments (their objects do not read, and the tester's three embedded rows keep a fallback name); an ANSI PST (table names only); a file-by-file comparison of the `.msg` corpus with the 0.1.45 export (the `.msg` path is untouched and the hash differs by the version string as far as these runs show); `verify-split.ps1` with this build; or Outlook's own names for the `crkb.pst` attachments beyond the tester's JPG and PNG.
 
 **Open after this release.** M4g (next); decisions 19 and 21; an ANSI refusal fixture; the BSD-3-Clause notice for a distributed binary; the temporary spike module, now also carrying the name study.
+
+## v0.1.47: M4g-1, failed records and the closed lists (2026-12-09 to 2026-12-11)
+
+Plan decisions: the M4g proposal of 2026-11-21 and the owner's "Go" on the increment 1b recommendations (2026-12-10). All figures are counts the owner ran and reported; nothing here carries a name, a path, or a subject from the real mailbox. Commits: `f631982` (increment 1a), `62b000c` (increment 1b, pull request 16), `2697618` (the bump to 0.1.47), and `2f30053` (the changelog line), after tag `v0.1.46`.
+
+### The 1b build before the merge
+
+| | value |
+|---|---|
+| tests | 489 pass; fmt, check, clippy, and the release build clean; CI passed |
+| dry run, tester | `source_open_errors`, `source_messages_unreadable`, `source_search_folders`, and `source_folder_count_shortfalls` all 0 |
+| dry run, `crkb.pst` | `pst_password=verified`, and the same four counts all 0 |
+
+### The 0.1.47 build (2026-12-11)
+
+Exports at roots of the same length as the 0.1.46 runs: 12 units for the `.msg` corpus, 25 for the tester, and 17 for `crkb.pst`. The hashes differ from 0.1.46 because the version string and the 1a and 1b output changes are part of the tree.
+
+| | `.msg` corpus | tester | `crkb.pst` |
+|---|---|---|---|
+| `export_tree_sha256` | `3ecf7716cfc7b68a02f63d4d3b7f62e0b6303d52cc8aff8f233c1816da60c84a` | `38b4b25cedf738d5a890e52b553353f1da9804ec1d58aba69be6081a3641baad` at both roots | `88515e924e61b6835b702353fca9337b4cb0d632981747e307a0158d2f25f892` at both roots |
+| files written | 217 | 269 (a repeat writes 0, 269 unchanged) | 28,222 |
+| read-back mismatches, gate violations | 0, 0 | 0, 0 | 0, 0 |
+| messages, failed | 34, 0 | 60, 0 | 6,508, 0 |
+| attachments extracted, files not written, failed | 32, 2, 0 | 78, 6, 1 | 7,016, 0, 0 |
+| `status` complete, partial | 33, 4 | 54, 6 | 6,506, 2 |
+| `status_reasons` | `attachments_not_extracted` 2, `formatted_bodies_not_converted` 4 | `attachments_not_extracted` 6, `formatted_bodies_not_converted` 2 | `formatted_bodies_not_converted` 2 |
+| attachment reasons | `ole_object` 2 | `embedded_message_unsupported` 3, `ole_object` 2, `data_stream_missing` 1 | none |
+| embedded messages extracted | 3 | 0 | 0 |
+| search folders, folder shortfalls, open errors | 0, 0, 0 | 0, 0, 0 | 0, 0, 0 |
+| associated items skipped | 0 | 0 | 21 |
+
+The `.msg` corpus counts are of its 37 `metadata.json` records (34 messages and 3 embedded messages). `recipients_incomplete` and `body_form_unreadable` occur in none of the three. The 21 associated items of `crkb.pst` equal the count recorded in the 0.1.41 dry run, and the 28,222 files equal the 0.1.46 export's.
+
+Other checks: `verify-cid-links.ps1` on the `crkb.pst` export found 6,508 `message.md` files, 2,973 links all resolving, 0 `cid:` links left, links equal to the rewritten count, 2,630 inline attachments, and 0 gate violations. `verify-split.ps1` against `v0.1.19.1`: the default output (850 bytes, 33 lines), `--verify` (2,705 bytes, 82 lines), and the PST output (1,110 bytes, 45 lines, one `pst_password=` line ignored) are identical. `--verify-envelope`, `--verify-bodies`, and `--verify-attachments` over the 29 top-level `.msg` files: every mismatch counter 0, `recipients_unlisted_total` 0; 27 HTML bodies checked with 26,089 words matched in order and 0 missing; 29 attachment payloads with 27 digests compared, 0 mismatches, and 6,039,115 bytes matched.
+
+### What this does and does not show
+
+It shows that the exporter writes the new fields and values on the three inputs available, that nothing unreadable was met on them, that the three trees are stable across two roots, and that the `.msg` outputs the old baseline compares did not move. It does not show: a `failed` record, `recipients_incomplete`, or `body_form_unreadable` on real data (the unit tests that exercise them use synthetic `.msg` files; no PST fixture triggers the PST paths); a PST search folder or a folder whose tables the crate could not read (the counts are 0, so the comparison itself has found nothing to compare); a file-by-file comparison of the 0.1.47 and 0.1.46 exports; peak memory or run time at this build; Outlook's reading of any of it; or an ANSI PST.
+
+**Open after this release.** M4g-2; decisions 19 and 21; an ANSI refusal fixture; the BSD-3-Clause notice for a distributed binary; the temporary spike module.
