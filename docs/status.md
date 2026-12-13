@@ -11,7 +11,7 @@ The state at tag `v0.1.47` (`Cargo.toml` 0.1.47). This page states only what hol
 | M2 MSG ingestion spike | complete |
 | M3 MSG value extraction and default-path graduation | complete; the in-house MS-OXMSG parser is the default `.msg` path |
 | M4 normalized model and deterministic Markdown archive | in progress; the code is at `v0.1.47` |
-| M4g metadata stage | M4g-1 is released in `v0.1.47`: the closed lists in `src/vocab.rs` (tested against the registry in [archive-schema-1.md](schema/archive-schema-1.md)), `failed` messages, the new reasons, `export_state`, and `scope`. M4g-2 (the content hash, `schema_version` `1.0`, a golden file per file kind) is decided in the accepted [schema freeze ADR](../ADRs/archive-schema-freeze-closed-lists-and-content-identity.md) and not implemented; until it ships the field-level schemas stay drafts (`schema_version` `0.1-draft`); see [the plan](plans/m4-plan.md) |
+| M4g metadata stage | M4g-1 is released in `v0.1.47`: the closed lists in `src/vocab.rs` (tested against the registry in [archive-schema-1.md](schema/archive-schema-1.md)), `failed` messages, the new reasons, `export_state`, and `scope`. Of M4g-2, every closed list is in `src/vocab.rs`; the rest (the content hash, `schema_version` `1.0`, a golden file per file kind) is decided in the accepted [schema freeze ADR](../ADRs/archive-schema-freeze-closed-lists-and-content-identity.md) and not implemented; until it ships the field-level schemas stay drafts (`schema_version` `0.1-draft`); see [the plan](plans/m4-plan.md) |
 
 ## What works
 
@@ -34,7 +34,7 @@ OLE objects and by-reference attachments (recorded as not extracted, with a reas
 
 ## Decided and not built
 
-- The content hash and the value `1.0` of `schema_version` (decided in the [schema freeze ADR](../ADRs/archive-schema-freeze-closed-lists-and-content-identity.md)) are not written by any code, and the lists for the adjustments, the body loss and preprocessing labels, the methods, and the source kinds are not yet in `src/vocab.rs` (M4g-2).
+- The content hash and the value `1.0` of `schema_version` (decided in the [schema freeze ADR](../ADRs/archive-schema-freeze-closed-lists-and-content-identity.md)) are not written by any code (M4g-2).
 - The naming ADR's rule L4 steps 4 and 5 (flattening over-budget folder chains; a hash-based last-resort name) and its opt-in `--long-paths` and `--max-relative-path N` are not implemented.
 - The temporary spike modes (`--spike-attachments`, `--spike-hash-file`, `--spike-names-file`) are still in the binary (`src/spike_pst_attachments.rs`) and are not contained.
 

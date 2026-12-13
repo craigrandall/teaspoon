@@ -2,11 +2,7 @@
 //!
 //! These are the values that `metadata.json` and the root `folder.json` may carry and that a reader
 //! may switch on. The registry in `docs/schema/archive-schema-1.md` (section 10) is the normative
-//! text; the tests at the bottom read it and compare it with the code, for every list whose
-//! values the code can enumerate (the export states, the statuses, the scope lists, the name
-//! flags, the body sources, the loss reasons, the RTF kinds, the message kinds, the status
-//! reasons, and the attachment statuses and reasons). The other lists are compared by the golden
-//! files of M4g-2.
+//! text; the tests at the bottom read it and compare it with this module, for every list.
 //!
 //! `PENDING` in the tests names the values that are new at `1.0` and that no code emits yet. It can
 //! only shrink, and it must be empty when M4g ends.
@@ -15,6 +11,19 @@
 pub(crate) const EXPORT_STATE_IN_PROGRESS: &str = "in_progress";
 /// `root.export_state` after an export finished.
 pub(crate) const EXPORT_STATE_FINISHED: &str = "finished";
+
+/// `kind` of a `folder.json` below the root; also `children[].kind` for a folder.
+pub(crate) const KIND_FOLDER: &str = "folder";
+/// `root.source.kind`: one `.msg` file.
+pub(crate) const SOURCE_MSG_FILE: &str = "msg_file";
+/// `root.source.kind`: a directory of `.msg` files.
+pub(crate) const SOURCE_MSG_DIRECTORY: &str = "msg_directory";
+/// `root.source.kind`: a PST.
+pub(crate) const SOURCE_PST_FILE: &str = "pst_file";
+/// `root.source.sha256_scope`: the hash covers the input file.
+pub(crate) const HASH_SCOPE_FILE: &str = "file";
+/// `root.source.sha256_scope`: the hash covers a listing of the exported `.msg` files.
+pub(crate) const HASH_SCOPE_MSG_LISTING: &str = "listing_of_exported_msg_files";
 
 /// `status`: nothing in scope is missing and every normal output form was produced.
 pub(crate) const STATUS_COMPLETE: &str = "complete";
@@ -25,7 +34,7 @@ pub(crate) const STATUS_FAILED: &str = "failed";
 
 /// `kind` of the root `folder.json`.
 pub(crate) const KIND_ARCHIVE_ROOT: &str = "archive_root";
-/// `kind` in the `metadata.json` of a top-level message.
+/// `kind` in the `metadata.json` of a top-level message; also `children[].kind` for a message.
 pub(crate) const KIND_MESSAGE: &str = "message";
 /// `kind` in the `metadata.json` of an embedded message.
 pub(crate) const KIND_EMBEDDED_MESSAGE: &str = "embedded_message";
@@ -78,12 +87,91 @@ pub(crate) const SCOPE_PROPERTIES_NOT_PRESERVED: &[&str] =
 pub(crate) const SCOPE_ITEMS_NOT_EXPORTED_PST: &[&str] =
     &["associated_items", "outside_ipm_subtree"];
 
+// `attachments[].method`, in the registry's order (`embedded_message` is also a `metadata.kind`
+// value; the lists are separate, so it has its own constant).
+
+pub(crate) const METHOD_UNREADABLE: &str = "unreadable";
+pub(crate) const METHOD_NONE: &str = "none";
+pub(crate) const METHOD_BY_VALUE: &str = "by_value";
+pub(crate) const METHOD_BY_REFERENCE: &str = "by_reference";
+pub(crate) const METHOD_BY_REFERENCE_RESOLVE: &str = "by_reference_resolve";
+pub(crate) const METHOD_BY_REFERENCE_ONLY: &str = "by_reference_only";
+pub(crate) const METHOD_EMBEDDED_MESSAGE: &str = "embedded_message";
+pub(crate) const METHOD_OLE: &str = "ole";
+pub(crate) const METHOD_UNRECOGNIZED: &str = "unrecognized";
+
+// `adjustments[]`, in the registry's order (`naming::NameFlag::label`).
+
+pub(crate) const ADJUSTMENT_RESERVED_CHAR_REPLACED: &str = "reserved_char_replaced";
+pub(crate) const ADJUSTMENT_CONTROL_REMOVED: &str = "control_removed";
+pub(crate) const ADJUSTMENT_INVISIBLE_REMOVED: &str = "invisible_removed";
+pub(crate) const ADJUSTMENT_TRIMMED: &str = "trimmed";
+pub(crate) const ADJUSTMENT_DEVICE_NAME_MANGLED: &str = "device_name_mangled";
+pub(crate) const ADJUSTMENT_TILDE_REPLACED: &str = "tilde_replaced";
+pub(crate) const ADJUSTMENT_EMPTY_FALLBACK: &str = "empty_fallback";
+pub(crate) const ADJUSTMENT_TRUNCATED: &str = "truncated";
+pub(crate) const ADJUSTMENT_SUFFIXED: &str = "suffixed";
+pub(crate) const ADJUSTMENT_DEPTH_CAPPED: &str = "depth_capped";
+pub(crate) const ADJUSTMENT_SPECIAL_NAME_PROTECTED: &str = "special_name_protected";
+
+// `body.source` (`body::BodySource::label`).
+
+pub(crate) const BODY_SOURCE_NATIVE_HTML: &str = "native_html";
+pub(crate) const BODY_SOURCE_RTF_HTML: &str = "rtf_html";
+pub(crate) const BODY_SOURCE_PLAIN_TEXT: &str = "plain_text";
+pub(crate) const BODY_SOURCE_NONE: &str = "none";
+
+// `body.preprocessing[]`, in the registry's order (`body::Applied::labels`).
+
+pub(crate) const PREPROCESSING_COMMENTS: &str = "comments";
+pub(crate) const PREPROCESSING_STYLE: &str = "style";
+pub(crate) const PREPROCESSING_SCRIPT: &str = "script";
+pub(crate) const PREPROCESSING_TITLE: &str = "title";
+pub(crate) const PREPROCESSING_DOWNLEVEL_MARKERS: &str = "downlevel_markers";
+pub(crate) const PREPROCESSING_OFFICE_PARAGRAPH_TAGS: &str = "office_paragraph_tags";
+pub(crate) const PREPROCESSING_INVISIBLE_PADDING: &str = "invisible_padding";
+
+// `body.originals[].file`: the kept original body files (body ADR, decision 2). Each is shorter
+// than `metadata.json` (13 units), which already sets the worst-case child reservation.
+
+pub(crate) const BODY_HTML_NAME: &str = "body.html";
+pub(crate) const BODY_RTF_NAME: &str = "body.rtf";
+pub(crate) const BODY_TXT_NAME: &str = "body.txt";
+
+// `body.originals[].note`.
+
+pub(crate) const NOTE_AS_STORED: &str = "as_stored";
+pub(crate) const NOTE_RECOVERED_FROM_RTF: &str = "recovered_from_rtf_charset_declaration_stale";
+
+// `body.rtf_kind` (`rtf_deencap::RtfKind::label`).
+
+pub(crate) const RTF_KIND_ENCAPSULATED_HTML: &str = "encapsulated_html";
+pub(crate) const RTF_KIND_ENCAPSULATED_TEXT: &str = "encapsulated_text";
+pub(crate) const RTF_KIND_PLAIN_RTF: &str = "plain_rtf";
+pub(crate) const RTF_KIND_NOT_RTF: &str = "not_rtf";
+
+// `body.loss[].reason` (`body::LossReason::label`).
+
+pub(crate) const LOSS_TABLES_FLATTENED: &str = "tables_flattened";
+pub(crate) const LOSS_RTF_NOT_CONVERTED: &str = "rtf_not_converted";
+pub(crate) const LOSS_UNDECODABLE_BYTES_REPLACED: &str = "undecodable_bytes_replaced";
+pub(crate) const LOSS_INVISIBLE_PADDING_REMOVED: &str = "invisible_padding_removed";
+pub(crate) const LOSS_HTML_CONVERSION_FAILED: &str = "html_conversion_failed";
+pub(crate) const LOSS_RTF_DECOMPRESSION_FAILED: &str = "rtf_decompression_failed";
+
+// `envelope.recipients[].kind`.
+
+pub(crate) const RECIPIENT_TO: &str = "to";
+pub(crate) const RECIPIENT_CC: &str = "cc";
+pub(crate) const RECIPIENT_BCC: &str = "bcc";
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
     use super::*;
-    use crate::body::{BodySource, LossReason};
+    use crate::archive::method_label;
+    use crate::body::{Applied, BodySource, LossReason};
     use crate::naming::NameFlag;
     use crate::rtf_deencap::RtfKind;
 
@@ -121,7 +209,7 @@ mod tests {
         lists
     }
 
-    /// The values the code can emit, for the lists it can enumerate: (list name, labels).
+    /// The values the code can emit: (list name, labels).
     fn emitted() -> Vec<(&'static str, Vec<&'static str>)> {
         vec![
             (
@@ -133,6 +221,16 @@ mod tests {
                 vec![STATUS_COMPLETE, STATUS_PARTIAL, STATUS_FAILED],
             ),
             ("metadata.kind", vec![KIND_MESSAGE, KIND_EMBEDDED_MESSAGE]),
+            ("folder.kind", vec![KIND_FOLDER, KIND_ARCHIVE_ROOT]),
+            ("children[].kind", vec![KIND_FOLDER, KIND_MESSAGE]),
+            (
+                "root.source.kind",
+                vec![SOURCE_MSG_FILE, SOURCE_MSG_DIRECTORY, SOURCE_PST_FILE],
+            ),
+            (
+                "root.source.sha256_scope",
+                vec![HASH_SCOPE_FILE, HASH_SCOPE_MSG_LISTING],
+            ),
             (
                 "status_reasons[]",
                 vec![
@@ -226,7 +324,51 @@ mod tests {
                 .map(|kind| kind.label())
                 .collect(),
             ),
+            (
+                "attachments[].method",
+                // Through the production mapping: absent, every known value, and an unknown one.
+                [None]
+                    .into_iter()
+                    .chain((0..=7).map(Some))
+                    .map(method_label)
+                    .collect(),
+            ),
+            (
+                "body.preprocessing[]",
+                Applied {
+                    comments: true,
+                    style: true,
+                    script: true,
+                    title: true,
+                    downlevel_markers: true,
+                    office_paragraph_tags: true,
+                }
+                .labels(true),
+            ),
+            (
+                "body.originals[].file",
+                vec![BODY_HTML_NAME, BODY_RTF_NAME, BODY_TXT_NAME],
+            ),
+            (
+                "body.originals[].note",
+                vec![NOTE_AS_STORED, NOTE_RECOVERED_FROM_RTF],
+            ),
+            (
+                "envelope.recipients[].kind",
+                vec![RECIPIENT_TO, RECIPIENT_CC, RECIPIENT_BCC],
+            ),
         ]
+    }
+
+    #[test]
+    fn every_registry_list_is_covered() {
+        let covered: Vec<&str> = emitted().iter().map(|(list, _)| *list).collect();
+        for list in registry().keys() {
+            assert!(
+                covered.contains(&list.as_str()),
+                "the registry list `{list}` is not compared with the code"
+            );
+        }
     }
 
     #[test]

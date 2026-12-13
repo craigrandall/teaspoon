@@ -28,12 +28,16 @@ use crate::shared::{
     ATTACH_METHOD_NONE, ATTACH_METHOD_OLE, run_contained,
 };
 use crate::vocab::{
-    ATTACHMENT_EXTRACTED, KIND_ARCHIVE_ROOT, KIND_EMBEDDED_MESSAGE, KIND_MESSAGE,
-    REASON_ATTACHMENTS_NOT_EXTRACTED, REASON_BODY_FORM_UNREADABLE, REASON_DEPTH_CAPPED,
-    REASON_FORMATTED_BODIES_NOT_CONVERTED, REASON_MESSAGE_UNREADABLE, REASON_RECIPIENTS_INCOMPLETE,
-    SCOPE_ITEMS_NOT_EXPORTED_PST, SCOPE_PROPERTIES_NOT_PRESERVED, STATUS_COMPLETE, STATUS_FAILED,
-    STATUS_PARTIAL,
+    ATTACHMENT_EXTRACTED, KIND_ARCHIVE_ROOT, KIND_EMBEDDED_MESSAGE, KIND_FOLDER, KIND_MESSAGE,
+    METHOD_BY_REFERENCE, METHOD_BY_REFERENCE_ONLY, METHOD_BY_REFERENCE_RESOLVE, METHOD_BY_VALUE,
+    METHOD_EMBEDDED_MESSAGE, METHOD_NONE, METHOD_OLE, METHOD_UNREADABLE, METHOD_UNRECOGNIZED,
+    NOTE_AS_STORED, NOTE_RECOVERED_FROM_RTF, REASON_ATTACHMENTS_NOT_EXTRACTED,
+    REASON_BODY_FORM_UNREADABLE, REASON_DEPTH_CAPPED, REASON_FORMATTED_BODIES_NOT_CONVERTED,
+    REASON_MESSAGE_UNREADABLE, REASON_RECIPIENTS_INCOMPLETE, RECIPIENT_BCC, RECIPIENT_CC,
+    RECIPIENT_TO, SCOPE_ITEMS_NOT_EXPORTED_PST, SCOPE_PROPERTIES_NOT_PRESERVED, SOURCE_PST_FILE,
+    STATUS_COMPLETE, STATUS_FAILED, STATUS_PARTIAL,
 };
+pub(crate) use crate::vocab::{BODY_HTML_NAME, BODY_RTF_NAME, BODY_TXT_NAME};
 
 pub(crate) const SCHEMA_VERSION: &str = "0.1-draft";
 pub(crate) const TOOL_NAME: &str = "teaspoon";
@@ -42,19 +46,10 @@ pub(crate) const MESSAGE_MD_NAME: &str = layout::MESSAGE_MD;
 pub(crate) const METADATA_JSON_NAME: &str = layout::METADATA_JSON;
 const UNTITLED: &str = "(no subject)";
 
-/// The kept original body files (body ADR, decision 2). Each is shorter than `metadata.json`
-/// (13 units), which already sets the worst-case child reservation.
-pub(crate) const BODY_HTML_NAME: &str = "body.html";
-pub(crate) const BODY_RTF_NAME: &str = "body.rtf";
-pub(crate) const BODY_TXT_NAME: &str = "body.txt";
-
 /// The converter recorded in the `body` object. Pinned `=0.5.4` in `Cargo.toml`; a change of the
 /// pin must change this too (the converter ADR's revisit condition).
 pub(crate) const CONVERTER_NAME: &str = "htmd";
 pub(crate) const CONVERTER_VERSION: &str = "0.5.4";
-
-const NOTE_AS_STORED: &str = "as_stored";
-const NOTE_RECOVERED_FROM_RTF: &str = "recovered_from_rtf_charset_declaration_stale";
 
 /// How a directory name was derived from the source name.
 #[derive(Debug, Clone, Serialize)]
@@ -187,15 +182,15 @@ pub(crate) struct EnvelopeRecord {
 /// `PidTagAttachMethod` as a stable label.
 pub(crate) fn method_label(method: Option<i32>) -> &'static str {
     match method {
-        None => "unreadable",
-        Some(ATTACH_METHOD_NONE) => "none",
-        Some(ATTACH_METHOD_BY_VALUE) => "by_value",
-        Some(ATTACH_METHOD_BY_REFERENCE) => "by_reference",
-        Some(ATTACH_METHOD_BY_REFERENCE_RESOLVE) => "by_reference_resolve",
-        Some(ATTACH_METHOD_BY_REFERENCE_ONLY) => "by_reference_only",
-        Some(ATTACH_METHOD_EMBEDDED_MESSAGE) => "embedded_message",
-        Some(ATTACH_METHOD_OLE) => "ole",
-        Some(_) => "unrecognized",
+        None => METHOD_UNREADABLE,
+        Some(ATTACH_METHOD_NONE) => METHOD_NONE,
+        Some(ATTACH_METHOD_BY_VALUE) => METHOD_BY_VALUE,
+        Some(ATTACH_METHOD_BY_REFERENCE) => METHOD_BY_REFERENCE,
+        Some(ATTACH_METHOD_BY_REFERENCE_RESOLVE) => METHOD_BY_REFERENCE_RESOLVE,
+        Some(ATTACH_METHOD_BY_REFERENCE_ONLY) => METHOD_BY_REFERENCE_ONLY,
+        Some(ATTACH_METHOD_EMBEDDED_MESSAGE) => METHOD_EMBEDDED_MESSAGE,
+        Some(ATTACH_METHOD_OLE) => METHOD_OLE,
+        Some(_) => METHOD_UNRECOGNIZED,
     }
 }
 
@@ -318,7 +313,7 @@ impl ScopeRecord {
     pub(crate) fn for_source(source_kind: &str) -> Self {
         Self {
             properties_not_preserved: SCOPE_PROPERTIES_NOT_PRESERVED.to_vec(),
-            items_not_exported: if source_kind == "pst_file" {
+            items_not_exported: if source_kind == SOURCE_PST_FILE {
                 SCOPE_ITEMS_NOT_EXPORTED_PST.to_vec()
             } else {
                 Vec::new()
@@ -358,7 +353,7 @@ impl FolderMetadata {
     pub(crate) fn folder(directory: NameRecord, children: Vec<ChildRecord>) -> Self {
         FolderMetadata {
             schema_version: SCHEMA_VERSION,
-            kind: "folder",
+            kind: KIND_FOLDER,
             directory: Some(directory),
             pst_identity: None,
             children,
@@ -875,9 +870,9 @@ fn envelope_record(envelope: &Envelope) -> EnvelopeRecord {
             .iter()
             .map(|r| RecipientRecord {
                 kind: match r.kind {
-                    RecipientKind::To => "to",
-                    RecipientKind::Cc => "cc",
-                    RecipientKind::Bcc => "bcc",
+                    RecipientKind::To => RECIPIENT_TO,
+                    RecipientKind::Cc => RECIPIENT_CC,
+                    RecipientKind::Bcc => RECIPIENT_BCC,
                 },
                 address: address_record(&r.address),
             })

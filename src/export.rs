@@ -69,7 +69,8 @@ use crate::vocab::{
     ATTACHMENT_REASON_EMBEDDED_UNREADABLE, ATTACHMENT_REASON_EMBEDDED_UNSUPPORTED,
     ATTACHMENT_REASON_METHOD_NONE, ATTACHMENT_REASON_METHOD_UNREADABLE,
     ATTACHMENT_REASON_METHOD_UNRECOGNIZED, ATTACHMENT_REASON_OLE_OBJECT, EXPORT_STATE_FINISHED,
-    EXPORT_STATE_IN_PROGRESS, KIND_ARCHIVE_ROOT,
+    EXPORT_STATE_IN_PROGRESS, HASH_SCOPE_FILE, HASH_SCOPE_MSG_LISTING, KIND_ARCHIVE_ROOT,
+    KIND_FOLDER, KIND_MESSAGE, SOURCE_MSG_DIRECTORY, SOURCE_MSG_FILE, SOURCE_PST_FILE,
 };
 
 mod nested;
@@ -539,15 +540,15 @@ fn source_record(input: &Path, files: &MsgFileMap, hash: bool) -> Result<SourceR
             None
         };
         let kind = match classify_source(input)? {
-            SourceKind::Pst => "pst_file",
-            SourceKind::Msg => "msg_file",
+            SourceKind::Pst => SOURCE_PST_FILE,
+            SourceKind::Msg => SOURCE_MSG_FILE,
         };
         return Ok(SourceRecord {
             kind,
             name,
             size_bytes: size,
             sha256,
-            sha256_scope: "file",
+            sha256_scope: HASH_SCOPE_FILE,
         });
     }
     let mut entries: Vec<(String, &PathBuf)> = files
@@ -573,7 +574,7 @@ fn source_record(input: &Path, files: &MsgFileMap, hash: bool) -> Result<SourceR
         }
     }
     Ok(SourceRecord {
-        kind: "msg_directory",
+        kind: SOURCE_MSG_DIRECTORY,
         name,
         size_bytes: total,
         sha256: if hash {
@@ -581,7 +582,7 @@ fn source_record(input: &Path, files: &MsgFileMap, hash: bool) -> Result<SourceR
         } else {
             None
         },
-        sha256_scope: "listing_of_exported_msg_files",
+        sha256_scope: HASH_SCOPE_MSG_LISTING,
     })
 }
 
@@ -840,8 +841,8 @@ fn stage_archive(
     let mut children: BTreeMap<Vec<String>, Vec<ChildRecord>> = BTreeMap::new();
     for entry in &plan.entries {
         let kind = match entry.kind {
-            EntryKind::Folder => "folder",
-            EntryKind::Message => "message",
+            EntryKind::Folder => KIND_FOLDER,
+            EntryKind::Message => KIND_MESSAGE,
             EntryKind::AttachmentFile | EntryKind::EmbeddedMessage => continue,
         };
         if let Some((last, parent)) = entry.components.split_last() {

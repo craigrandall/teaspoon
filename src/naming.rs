@@ -6,6 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
+use crate::vocab;
+
 /// Units reserved at the end of every directory name for a duplicate suffix (` (999)`).
 pub(crate) const SUFFIX_RESERVE_UNITS: usize = 6;
 /// Upper bound on the reserve when a very large group widens its suffix.
@@ -43,17 +45,17 @@ impl NameFlag {
     /// has a label.
     pub(crate) fn label(self) -> &'static str {
         match self {
-            NameFlag::ReservedCharReplaced => "reserved_char_replaced",
-            NameFlag::ControlRemoved => "control_removed",
-            NameFlag::InvisibleRemoved => "invisible_removed",
-            NameFlag::Trimmed => "trimmed",
-            NameFlag::DeviceNameMangled => "device_name_mangled",
-            NameFlag::TildeReplaced => "tilde_replaced",
-            NameFlag::EmptyFallback => "empty_fallback",
-            NameFlag::Truncated => "truncated",
-            NameFlag::Suffixed => "suffixed",
-            NameFlag::DepthCapped => "depth_capped",
-            NameFlag::SpecialNameProtected => "special_name_protected",
+            NameFlag::ReservedCharReplaced => vocab::ADJUSTMENT_RESERVED_CHAR_REPLACED,
+            NameFlag::ControlRemoved => vocab::ADJUSTMENT_CONTROL_REMOVED,
+            NameFlag::InvisibleRemoved => vocab::ADJUSTMENT_INVISIBLE_REMOVED,
+            NameFlag::Trimmed => vocab::ADJUSTMENT_TRIMMED,
+            NameFlag::DeviceNameMangled => vocab::ADJUSTMENT_DEVICE_NAME_MANGLED,
+            NameFlag::TildeReplaced => vocab::ADJUSTMENT_TILDE_REPLACED,
+            NameFlag::EmptyFallback => vocab::ADJUSTMENT_EMPTY_FALLBACK,
+            NameFlag::Truncated => vocab::ADJUSTMENT_TRUNCATED,
+            NameFlag::Suffixed => vocab::ADJUSTMENT_SUFFIXED,
+            NameFlag::DepthCapped => vocab::ADJUSTMENT_DEPTH_CAPPED,
+            NameFlag::SpecialNameProtected => vocab::ADJUSTMENT_SPECIAL_NAME_PROTECTED,
         }
     }
 }

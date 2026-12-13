@@ -30,6 +30,7 @@ use crate::model::BodyForms;
 use crate::oxmsg_decode::{String8Decoded, decode_string8_with_codepage, decode_utf8_counted};
 use crate::rtf_deencap::{Limits, RtfKind, deencapsulate_html, recognize};
 use crate::shared::run_contained;
+use crate::vocab;
 
 /// Stack for the conversion thread (the bake-off harness uses the same size; Windows' default
 /// main-thread stack is only 1 MiB and `htmd` recurses on nesting depth).
@@ -62,10 +63,10 @@ pub(crate) enum BodySource {
 impl BodySource {
     pub(crate) fn label(self) -> &'static str {
         match self {
-            BodySource::NativeHtml => "native_html",
-            BodySource::RtfHtml => "rtf_html",
-            BodySource::PlainText => "plain_text",
-            BodySource::None => "none",
+            BodySource::NativeHtml => vocab::BODY_SOURCE_NATIVE_HTML,
+            BodySource::RtfHtml => vocab::BODY_SOURCE_RTF_HTML,
+            BodySource::PlainText => vocab::BODY_SOURCE_PLAIN_TEXT,
+            BodySource::None => vocab::BODY_SOURCE_NONE,
         }
     }
 }
@@ -261,13 +262,19 @@ impl Applied {
     pub(crate) fn labels(&self, padding: bool) -> Vec<&'static str> {
         let mut labels = Vec::new();
         for (applied, label) in [
-            (self.comments, "comments"),
-            (self.style, "style"),
-            (self.script, "script"),
-            (self.title, "title"),
-            (self.downlevel_markers, "downlevel_markers"),
-            (self.office_paragraph_tags, "office_paragraph_tags"),
-            (padding, "invisible_padding"),
+            (self.comments, vocab::PREPROCESSING_COMMENTS),
+            (self.style, vocab::PREPROCESSING_STYLE),
+            (self.script, vocab::PREPROCESSING_SCRIPT),
+            (self.title, vocab::PREPROCESSING_TITLE),
+            (
+                self.downlevel_markers,
+                vocab::PREPROCESSING_DOWNLEVEL_MARKERS,
+            ),
+            (
+                self.office_paragraph_tags,
+                vocab::PREPROCESSING_OFFICE_PARAGRAPH_TAGS,
+            ),
+            (padding, vocab::PREPROCESSING_INVISIBLE_PADDING),
         ] {
             if applied {
                 labels.push(label);
@@ -793,12 +800,12 @@ impl LossReason {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            LossReason::TablesFlattened => "tables_flattened",
-            LossReason::RtfNotConverted => "rtf_not_converted",
-            LossReason::UndecodableBytesReplaced => "undecodable_bytes_replaced",
-            LossReason::InvisiblePaddingRemoved => "invisible_padding_removed",
-            LossReason::HtmlConversionFailed => "html_conversion_failed",
-            LossReason::RtfDecompressionFailed => "rtf_decompression_failed",
+            LossReason::TablesFlattened => vocab::LOSS_TABLES_FLATTENED,
+            LossReason::RtfNotConverted => vocab::LOSS_RTF_NOT_CONVERTED,
+            LossReason::UndecodableBytesReplaced => vocab::LOSS_UNDECODABLE_BYTES_REPLACED,
+            LossReason::InvisiblePaddingRemoved => vocab::LOSS_INVISIBLE_PADDING_REMOVED,
+            LossReason::HtmlConversionFailed => vocab::LOSS_HTML_CONVERSION_FAILED,
+            LossReason::RtfDecompressionFailed => vocab::LOSS_RTF_DECOMPRESSION_FAILED,
         }
     }
 }

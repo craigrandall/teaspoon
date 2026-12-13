@@ -42,6 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::codepage::{self, Decoding};
 use crate::oxmsg_decode::{String8Decoded, decode_string8_with_codepage};
+use crate::vocab;
 
 /// Default bound on group nesting; deeper input stops the scan and sets
 /// [`Diagnostics::depth_limit_hit`].
@@ -107,10 +108,10 @@ pub(crate) enum RtfKind {
 impl RtfKind {
     pub(crate) fn label(self) -> &'static str {
         match self {
-            RtfKind::EncapsulatedHtml => "encapsulated_html",
-            RtfKind::EncapsulatedText => "encapsulated_text",
-            RtfKind::PlainRtf => "plain_rtf",
-            RtfKind::NotRtf => "not_rtf",
+            RtfKind::EncapsulatedHtml => vocab::RTF_KIND_ENCAPSULATED_HTML,
+            RtfKind::EncapsulatedText => vocab::RTF_KIND_ENCAPSULATED_TEXT,
+            RtfKind::PlainRtf => vocab::RTF_KIND_PLAIN_RTF,
+            RtfKind::NotRtf => vocab::RTF_KIND_NOT_RTF,
         }
     }
 }
