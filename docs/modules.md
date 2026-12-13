@@ -9,6 +9,7 @@
 | `body.rs` | The body pipeline (M4e-2a, wired into the export in M4e-2b): the pure part. |
 | `cli.rs` | Command-line arguments and input classification. |
 | `codepage.rs` | Code page numbers to decoders (plan decision 16; ADR "Decode legacy code pages with `encoding_rs`"). |
+| `content_hash.rs` | The strict content hash of a message (`content_sha256`, scheme `tsp-content-1`). |
 | `dry_run.rs` | `--dry-run` (M4b-3): plans an export of a PST or `.msg` input without writing anything and prints content-free counts, the "naming census" that the export ADRs are decided from. |
 | `envelope_props.rs` | Envelope property identifiers and the rules both readers share (M4i, drop B). |
 | `export.rs` | Export writer (M4c walking skeleton, body added in M4e-2b, streamed in M4h-0, by-value attachments added in M4f-1): `tsp <input.msg/dir> --out <dir>`. |

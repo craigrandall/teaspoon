@@ -230,6 +230,10 @@ pub(crate) struct ExportReport {
     source_open_errors: usize,
     /// Top-level messages that could not be read, written as `failed` records.
     messages_failed: usize,
+    /// Top-level messages that share their `content_sha256` with another: the number of
+    /// distinct shared hashes, and of messages that carry one.
+    content_duplicate_groups: usize,
+    content_duplicate_messages: usize,
     /// PST search folders met in the IPM subtree, and folders whose tables gave less than the
     /// folder says it holds.
     search_folders: usize,
@@ -346,6 +350,14 @@ fn print_export_report(r: &ExportReport) {
     println!("export_root_units={}", r.root_units);
     println!("export_source_open_errors={}", r.source_open_errors);
     println!("export_messages_failed={}", r.messages_failed);
+    println!(
+        "export_content_duplicate_groups={}",
+        r.content_duplicate_groups
+    );
+    println!(
+        "export_content_duplicate_messages={}",
+        r.content_duplicate_messages
+    );
     println!("export_source_search_folders={}", r.search_folders);
     println!(
         "export_source_folder_count_shortfalls={}",
@@ -707,6 +719,7 @@ fn stage_attachments(
             file: None,
             bytes: None,
             sha256: None,
+            message_content_sha256: None,
         };
         if let Some(embedded) = &source.embedded {
             let entry = ctx
@@ -883,6 +896,8 @@ fn stage_archive(
         children: children.remove(&Vec::new()).unwrap_or_default(),
     };
 
+    // How many top-level messages carry each content hash.
+    let mut content_hashes: BTreeMap<String, usize> = BTreeMap::new();
     for entry in &plan.entries {
         match entry.kind {
             EntryKind::Folder => {
@@ -958,7 +973,18 @@ fn stage_archive(
                     embedded: false,
                     pst_identity,
                 };
-                nested::stage_message(stager, &ctx, &job, message, &content, &mut reader, report)?;
+                let hash = nested::stage_message(
+                    stager,
+                    &ctx,
+                    &job,
+                    message,
+                    &content,
+                    &mut reader,
+                    report,
+                )?;
+                if let Some(hash) = hash {
+                    *content_hashes.entry(hash).or_default() += 1;
+                }
             }
             // Counted from the plan after the loop; by-value attachments were staged with their
             // message above.
@@ -967,6 +993,9 @@ fn stage_archive(
         }
     }
 
+    let shared = content_hashes.values().filter(|&&messages| messages > 1);
+    report.content_duplicate_groups = shared.clone().count();
+    report.content_duplicate_messages = shared.sum();
     report.attachments_not_extracted = plan
         .counters
         .attachment_files
@@ -2662,6 +2691,7 @@ mod tests {
             file: None,
             bytes: None,
             sha256: None,
+            message_content_sha256: None,
         };
         fail_unreadable(
             &mut report,
@@ -2746,6 +2776,7 @@ mod tests {
         assert_eq!(first["kind"], "message");
         assert_eq!(first["source_file"], "b.msg");
         assert_eq!(first["status"], "failed");
+        assert!(first["content_sha256"].is_null());
         assert_eq!(
             first["status_reasons"],
             serde_json::json!(["message_unreadable"])
@@ -2768,6 +2799,43 @@ mod tests {
         assert_eq!(root["root"]["counts"]["messages"], 3);
         assert_eq!(root["root"]["counts"]["messages_failed"], 2);
         assert_eq!(root["children"].as_array().unwrap().len(), 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn messages_sharing_a_content_hash_are_counted_and_unread_ones_are_not() {
+        let dir = temp_dir("dups");
+        let input = dir.join("in");
+        std::fs::create_dir_all(&input).unwrap();
+        for name in ["a.msg", "b.msg", "c.msg"] {
+            write_msg(&input.join(name), "Same", Some("Hello"), true);
+        }
+        write_msg(&input.join("d.msg"), "Same", Some("Other"), true);
+        // Two unreadable files: alike, and neither has a hash.
+        for name in ["e.msg", "f.msg"] {
+            std::fs::write(input.join(name), b"not a compound file").unwrap();
+        }
+        let out = dir.join("out");
+        let policy = Policy::new(root_units(&out, "in").unwrap());
+        let (tree, census, files) = build_msg_export_source(&input).unwrap();
+        let plan = plan_export(&tree, &policy);
+        let source = source_record(&input, &files, true).unwrap();
+        let sources = ExportSources::Msg(files);
+        let mut report = ExportReport::default();
+        let mut stager = Stager::begin(&out).unwrap();
+        let archive = ArchiveInput {
+            input: &input,
+            tree: &tree,
+            plan: &plan,
+            policy: &policy,
+            sources: &sources,
+            unreadable: &census.unreadable_messages,
+        };
+        stage_archive(&archive, source, &mut report, &mut stager).unwrap();
+        assert_eq!(report.messages_failed, 2);
+        assert_eq!(report.content_duplicate_groups, 1);
+        assert_eq!(report.content_duplicate_messages, 3);
+        stager.discard();
         let _ = std::fs::remove_dir_all(&dir);
     }
 

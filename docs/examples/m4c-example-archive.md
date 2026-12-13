@@ -106,6 +106,7 @@ Line two
   },
   "attachments_not_extracted": 0,
   "attachments": [],
+  "content_sha256": "<64 hex digits>",
   "status": "complete",
   "status_reasons": []
 }
@@ -250,4 +251,4 @@ While an export is running (and if it is interrupted) the root `export_state` is
 | Every gap is recorded (`status`, `status_reasons`, `attachments_not_extracted`, `attachments`, `body.loss`, and the root `scope`) | Yes. |
 | Every kept body file's size and SHA-256 are in `body.originals` | Yes. |
 | Every extracted attachment's size and SHA-256 are in its `attachments` record | Yes for an archive with attachments (this example has none). |
-| Identity is in metadata, not in names | Partly: the export records `source_file` and the Internet message ID; folder and PST message identifiers and the content hash are decided in the identity ADR but not yet written. |
+| Identity is in metadata, not in names | Yes: the export records `source_file`, the Internet message ID, `content_sha256`, and, for PST input, the node ID and the store's provider UID. |

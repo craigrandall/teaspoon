@@ -5,6 +5,7 @@ mod bakeoff;
 mod body;
 mod cli;
 mod codepage;
+mod content_hash;
 mod dry_run;
 mod envelope_props;
 mod export;

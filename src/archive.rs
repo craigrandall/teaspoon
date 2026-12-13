@@ -19,6 +19,7 @@ use crate::body::{
     convert_html_isolated, count_cid_references, failed_selection, find_cid_references,
     render_with, replace_ranges, select_body,
 };
+use crate::content_hash::content_sha256;
 use crate::layout;
 use crate::model::{Address, BodyForms, Envelope, MessageContent, RecipientKind};
 use crate::naming::NameFlag;
@@ -217,6 +218,10 @@ pub(crate) struct AttachmentRecord {
     /// Size and SHA-256 (lower-case hex) of what was written, when extracted.
     pub(crate) bytes: Option<u64>,
     pub(crate) sha256: Option<String>,
+    /// For an extracted embedded message, the `content_sha256` of its own record. Not written
+    /// here: it is part of the parent's hash (schema document, section 9).
+    #[serde(skip)]
+    pub(crate) message_content_sha256: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -243,6 +248,8 @@ pub(crate) struct MessageMetadata {
     pub(crate) attachments_not_extracted: Option<usize>,
     /// Every top-level attachment, in storage order.
     pub(crate) attachments: Option<Vec<AttachmentRecord>>,
+    /// The strict content hash (`content_hash.rs`); `null` when the message was not read.
+    pub(crate) content_sha256: Option<String>,
     pub(crate) status: &'static str,
     pub(crate) status_reasons: Vec<&'static str>,
 }
@@ -686,7 +693,7 @@ fn original_files(forms: &BodyForms, selection: &Selection) -> Vec<OriginalFile>
     files
 }
 
-fn sha256_hex(bytes: &[u8]) -> String {
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -980,7 +987,7 @@ pub(crate) fn message_metadata(
     if formatted_form_existed && fell_back {
         status_reasons.push(REASON_FORMATTED_BODIES_NOT_CONVERTED);
     }
-    MessageMetadata {
+    let mut meta = MessageMetadata {
         schema_version: SCHEMA_VERSION,
         kind: KIND_MESSAGE,
         source_file: source_file.to_string(),
@@ -993,13 +1000,16 @@ pub(crate) fn message_metadata(
         envelope: Some(envelope_record(&content.envelope)),
         attachments_not_extracted: Some(attachments_not_extracted),
         attachments: Some(attachments),
+        content_sha256: None,
         status: if status_reasons.is_empty() {
             STATUS_COMPLETE
         } else {
             STATUS_PARTIAL
         },
         status_reasons,
-    }
+    };
+    meta.content_sha256 = content_sha256(&meta);
+    meta
 }
 
 /// What is known about a message that was not read: what the source tree says of it.
@@ -1047,6 +1057,7 @@ fn unread_metadata(
         envelope: None,
         attachments_not_extracted: None,
         attachments: None,
+        content_sha256: None,
         status,
         status_reasons: vec![reason],
     }
@@ -1106,6 +1117,7 @@ mod tests {
                 file: None,
                 bytes: None,
                 sha256: None,
+                message_content_sha256: None,
             })
             .collect()
     }
@@ -1494,6 +1506,7 @@ mod tests {
             file: file.map(str::to_string),
             bytes: None,
             sha256: None,
+            message_content_sha256: None,
         }
     }
 

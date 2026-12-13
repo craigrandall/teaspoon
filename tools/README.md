@@ -23,7 +23,7 @@ Two kinds of script live here. Every script prints counts and structural facts o
 | `reconcile-attachments.ps1` | Every attachment record of an exported archive against the files on disk, by size and SHA-256 (M4f-1) |
 | `check_codepage_export.py` | A v0.1.42 export against a v0.1.43 export of the same PST: only the messages that had undecodable bytes may change |
 | `check_names_export.py` | An export before and after the attachment-names fix (0.1.46): only names, `cid:` targets and the longest path may change |
-| `check_content_hash_study.py` | The Q11 study: how well a strict content hash groups duplicate messages against Internet message IDs; read-only |
+| `check_content_hash_study.py` | The Q11 study: how well a strict content hash groups duplicate messages against Internet message IDs; `--verify` recomputes every recorded `content_sha256`; read-only |
 | `dump-outlook-envelope.ps1` | Dumps the raw envelope properties of a PST as Classic Outlook reads them (the oracle); the file holds real addresses, so keep it local |
 | `check_envelope_export.py` | Two PST exports made before and after the envelope drop (0.1.44): only the envelope object and the header lines of `message.md` may differ |
 | `compare_outlook_envelope.py` | Compares an export's PST envelopes with that Outlook dump, joined on node ID |

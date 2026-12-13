@@ -15,10 +15,17 @@ Output is counts only, in key=value lines: no subject, name, address, id, or pat
 Usage (from any directory):
 
     uv run check_content_hash_study.py --root C:\\o.crkb.44\\crkb
+    uv run check_content_hash_study.py --verify --root C:\\o.crkb.44\\crkb
     uv run check_content_hash_study.py --test-vector
 
 --root is the archive root: the directory that holds the root folder.json (for an export to
 C:\\o.crkb of crkb.pst that is C:\\o.crkb\\crkb).
+
+--verify recomputes the hash of every metadata.json in the archive and compares it with the
+recorded content_sha256, which must be null where body, envelope, or attachments is null. It also
+counts the top-level messages that share a recorded hash, to compare with the export report's
+export_content_duplicate_groups and export_content_duplicate_messages. Exit status 1 if any
+record fails.
 
 --detail adds, for the ID groups the strict hash splits, a structural classification of HOW the
 body forms and the attachments differ (presence, size, same-size digest, count, names, status,
@@ -394,10 +401,75 @@ def load_archive(root: str):
     return metas
 
 
+def hashable(meta: dict) -> bool:
+    """A record that was not read (failed, or at the nesting cap) has null sections and no hash."""
+    return all(meta.get(k) is not None for k in ("body", "envelope", "attachments"))
+
+
+def verify(metas: dict) -> int:
+    memo: dict[str, str | None] = {}
+
+    def recompute(path: str) -> str | None:
+        if path not in memo:
+            meta = metas.get(path)
+            if meta is None or not hashable(meta):
+                memo[path] = None
+            else:
+
+                def child(file_name):
+                    if not file_name:
+                        return None
+                    return recompute(os.path.join(path, "attachments", file_name))
+
+                memo[path] = sha256_hex(preimage(meta, child))
+        return memo[path]
+
+    counts = Counter()
+    shared = Counter()
+    for path, meta in metas.items():
+        expected = recompute(path)
+        if "content_sha256" not in meta:
+            counts["field_absent"] += 1
+            continue
+        recorded = meta["content_sha256"]
+        if expected is None:
+            counts["null_as_required" if recorded is None else "value_where_null_required"] += 1
+        elif recorded is None:
+            counts["null_where_value_required"] += 1
+        elif recorded == expected:
+            counts["equal"] += 1
+        else:
+            counts["different"] += 1
+        if recorded is not None and meta.get("kind") == "message":
+            shared[recorded] += 1
+    groups = [n for n in shared.values() if n > 1]
+    failures = sum(
+        counts[k]
+        for k in ("field_absent", "value_where_null_required", "null_where_value_required", "different")
+    )
+    print("check=content_hash")
+    print(f"scheme={SCHEME}")
+    print(f"metadata_files={len(metas)}")
+    for key in (
+        "equal",
+        "different",
+        "null_as_required",
+        "null_where_value_required",
+        "value_where_null_required",
+        "field_absent",
+    ):
+        print(f"records_{key}={counts[key]}")
+    print(f"content_duplicate_groups={len(groups)}")
+    print(f"content_duplicate_messages={sum(groups)}")
+    print(f"checks_failed={failures}")
+    return 1 if failures or not metas else 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument("--root", help="archive root: the directory holding the root folder.json")
     ap.add_argument("--test-vector", action="store_true", help="print a synthetic test vector and exit")
+    ap.add_argument("--verify", action="store_true", help="compare every recorded content_sha256")
     ap.add_argument("--detail", action="store_true", help="classify how split ID groups differ")
     ap.add_argument(
         "--include-embedded",
@@ -416,10 +488,13 @@ def main() -> int:
         return 1
 
     metas = load_archive(args.root)
+    if args.verify:
+        return verify(metas)
     versions = Counter(str(m.get("schema_version")) for m in metas.values())
     kinds = Counter(str(m.get("kind")) for m in metas.values())
-    # A depth-capped embedded record has no body, envelope, or attachments: not hashable.
-    capped = {p for p, m in metas.items() if m.get("kind") == "embedded_message" and "body" not in m}
+    # A record that was not read is not hashable, so it is not a member of any group.
+    unread = {p for p, m in metas.items() if not hashable(m)}
+    capped = {p for p in unread if metas[p].get("kind") == "embedded_message"}
 
     memo: dict[tuple[str, str], str | None] = {}
 
@@ -428,7 +503,7 @@ def main() -> int:
         if key in memo:
             return memo[key]
         meta = metas.get(path)
-        if meta is None or path in capped:
+        if meta is None or path in unread:
             memo[key] = None
             return None
 
@@ -443,7 +518,7 @@ def main() -> int:
     members = [
         p
         for p, m in metas.items()
-        if p not in capped and (args.include_embedded or m.get("kind") == "message")
+        if p not in unread and (args.include_embedded or m.get("kind") == "message")
     ]
 
     print("study=content_hash")
@@ -454,6 +529,7 @@ def main() -> int:
     for version, count in sorted(versions.items()):
         print(f"schema_version_{version}={count}")
     print(f"depth_capped_not_hashed={len(capped)}")
+    print(f"failed_not_hashed={len(unread - capped)}")
     print(f"members={len(members)}")
 
     by_id = defaultdict(list)

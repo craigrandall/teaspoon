@@ -62,7 +62,7 @@ pub(super) struct EmbeddedAt<'a> {
 /// Stages one message: its attachments first (`metadata.json` records each one's size and hash,
 /// which are known only once its data has been copied), then `message.md`, `metadata.json`, and
 /// the kept body files. Top-level messages feed the body counters; embedded ones are counted
-/// apart, so the existing counters keep their meaning.
+/// apart, so the existing counters keep their meaning. Returns the message's `content_sha256`.
 pub(super) fn stage_message(
     stager: &mut Stager,
     ctx: &StageCtx<'_>,
@@ -71,7 +71,7 @@ pub(super) fn stage_message(
     content: &MessageContent,
     reader: &mut AttachmentReader<'_>,
     report: &mut ExportReport,
-) -> Result<()> {
+) -> Result<Option<String>> {
     let mut outcome = body_outcome(&content.bodies);
     let mut records = stage_attachments(stager, ctx, message, content, reader, report)?;
     // The `cid:` links are resolved once the attachments are staged, because only then is it
@@ -120,7 +120,7 @@ pub(super) fn stage_message(
     for original in &outcome.originals {
         stager.add(rel_with(job.components, original.name), &original.bytes)?;
     }
-    Ok(())
+    Ok(meta.content_sha256)
 }
 
 /// Stages one embedded message and fills in its parent's attachment record. Past the planner's
@@ -154,7 +154,8 @@ pub(super) fn stage_embedded(
         embedded: true,
         pst_identity: None,
     };
-    stage_message(stager, ctx, &job, at.message, &content, &mut inner, report)?;
+    record.message_content_sha256 =
+        stage_message(stager, ctx, &job, at.message, &content, &mut inner, report)?;
     record.status = ATTACHMENT_EXTRACTED;
     record.reason = None;
     record.file = at.entry.components.last().cloned();
@@ -572,7 +573,13 @@ mod tests {
         );
         assert_eq!(capped["attachments_not_extracted"], 1);
         assert_eq!(capped["kind"], "embedded_message");
-        for field in ["internet_message_id", "body", "envelope", "attachments"] {
+        for field in [
+            "internet_message_id",
+            "body",
+            "envelope",
+            "attachments",
+            "content_sha256",
+        ] {
             assert!(capped[field].is_null(), "{field}");
         }
         assert_eq!(capped["status"], "partial");
@@ -596,6 +603,36 @@ mod tests {
         let root = json_of(&files, "c/folder.json");
         assert_eq!(root["root"]["counts"]["embedded_messages_not_extracted"], 1);
         assert_eq!(root["root"]["counts"]["attachments_extracted"], 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_parents_content_hash_follows_its_embedded_message() {
+        let dir = temp_dir("hash");
+        let input = dir.join("in");
+        std::fs::create_dir_all(&input).expect("create input");
+        // The three parents differ, if at all, only in the body of the embedded message.
+        for (file, inner) in [("a.msg", "one"), ("b.msg", "one"), ("c.msg", "two")] {
+            let embedded = msg("Inner", Some(inner), Vec::new());
+            let outer = msg("Outer", Some("text"), vec![embedded_att(embedded)]);
+            write_msg(&input.join(file), &outer);
+        }
+        let out = dir.join("out");
+        assert_eq!(export(&input, &out), ExportStatus::Completed);
+        let files = tree_files(&out);
+        let hash = |key: &str| {
+            json_of(&files, key)["content_sha256"]
+                .as_str()
+                .unwrap_or_else(|| panic!("{key} has a hash"))
+                .to_string()
+        };
+        let a = hash("in/Outer/metadata.json");
+        assert_eq!(a, hash("in/Outer (02)/metadata.json"));
+        assert_ne!(a, hash("in/Outer (03)/metadata.json"));
+        assert_ne!(
+            hash("in/Outer/attachments/Inner/metadata.json"),
+            hash("in/Outer (03)/attachments/Inner/metadata.json")
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
