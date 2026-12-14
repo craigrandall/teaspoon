@@ -1,0 +1,96 @@
+{
+  "schema_version": "1.0",
+  "kind": "message",
+  "source_file": "outer.msg",
+  "subject": "Outer",
+  "internet_message_id": null,
+  "time_filetime": 133000000000000000,
+  "directory": {
+    "original": "Outer",
+    "adjustments": []
+  },
+  "body": {
+    "source": "plain_text",
+    "converter": null,
+    "preprocessing": [],
+    "internet_codepage": null,
+    "decoding": null,
+    "rtf_kind": null,
+    "originals": [
+      {
+        "file": "body.txt",
+        "bytes": 4,
+        "sha256": "982d9e3eb996f559e633f4d194def3761d909f5a3b647d1a851fead67c32c9d1",
+        "note": null
+      }
+    ],
+    "cid_references": {
+      "total": 0,
+      "distinct": 0,
+      "rewritten": 0,
+      "unresolved_no_attachment": 0,
+      "unresolved_not_extracted": 0,
+      "unresolved_ambiguous": 0
+    },
+    "loss": [],
+    "kept_files_exempt_from_file_rules": true
+  },
+  "envelope": {
+    "sender": null,
+    "sent_representing": null,
+    "recipients": [
+      {
+        "kind": "to",
+        "display_name": null,
+        "address_type": null,
+        "email_address": null,
+        "smtp_address": "to@example.com"
+      }
+    ],
+    "recipients_unlisted": 0,
+    "submit_time_filetime": null,
+    "delivery_time_filetime": 133000000000000000,
+    "date_utc": "2022-06-18T04:26:40Z",
+    "importance": null,
+    "sensitivity": null,
+    "conversation_topic": null,
+    "conversation_index_hex": null,
+    "transport_headers": null
+  },
+  "attachments_not_extracted": 0,
+  "attachments": [
+    {
+      "name": {
+        "original": "L1",
+        "adjustments": []
+      },
+      "method": "embedded_message",
+      "method_code": 5,
+      "content_id": null,
+      "inline": false,
+      "status": "extracted",
+      "reason": null,
+      "file": "L1",
+      "bytes": null,
+      "sha256": null
+    },
+    {
+      "name": {
+        "original": "data.bin",
+        "adjustments": []
+      },
+      "method": "by_value",
+      "method_code": 1,
+      "content_id": null,
+      "inline": false,
+      "status": "extracted",
+      "reason": null,
+      "file": "data.bin",
+      "bytes": 16,
+      "sha256": "be45cb2605bf36bebde684841a28f0fd43c69850a3dce5fedba69928ee3a8991"
+    }
+  ],
+  "content_sha256": "7ca2600935ea46b3ae49b45a1048314c9f4d6acddaa742cc7fde5d54617e04f7",
+  "status": "complete",
+  "status_reasons": []
+}

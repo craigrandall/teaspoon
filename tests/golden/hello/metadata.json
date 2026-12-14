@@ -1,5 +1,5 @@
 {
-  "schema_version": "0.1-draft",
+  "schema_version": "1.0",
   "kind": "message",
   "source_file": "m.msg",
   "subject": "Hello World",

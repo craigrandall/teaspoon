@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "kind": "archive_root",
+  "children": [
+    {
+      "kind": "message",
+      "directory_name": "(no subject)"
+    },
+    {
+      "kind": "message",
+      "directory_name": "Outer"
+    },
+    {
+      "kind": "folder",
+      "directory_name": "sub"
+    }
+  ],
+  "root": {
+    "tool": "teaspoon",
+    "tool_version": "<tool version>",
+    "export_state": "finished",
+    "source": {
+      "kind": "msg_directory",
+      "name": "in",
+      "size_bytes": 0,
+      "sha256": "<sha256>",
+      "sha256_scope": "listing_of_exported_msg_files"
+    },
+    "max_path_units_allowed": 259,
+    "planned_longest_relative_path_units": 80,
+    "counts": {
+      "folders": 1,
+      "messages": 3,
+      "messages_failed": 1,
+      "attachments_extracted": 1,
+      "attachment_files_not_written": 0,
+      "embedded_messages_extracted": 3,
+      "embedded_messages_not_extracted": 1,
+      "associated_items_skipped": 0
+    },
+    "scope": {
+      "properties_not_preserved": [
+        "raw_property_bag",
+        "named_properties"
+      ],
+      "items_not_exported": []
+    }
+  }
+}

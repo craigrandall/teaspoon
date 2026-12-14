@@ -767,7 +767,7 @@ pub(crate) fn replace_ranges(text: &str, replacements: &[(usize, usize, String)]
 // Rendering and loss
 // =============================================================================
 
-/// The closed vocabulary of formatting-loss reasons (draft schema `0.1-draft`; a new reason is a
+/// The closed vocabulary of formatting-loss reasons (schema `1.0`; a new reason is a
 /// schema change). The first four are decided by ADR 2; `HtmlConversionFailed` records a
 /// conversion that failed and fell back to the plain-text body; `RtfDecompressionFailed` records
 /// an RTF property that existed and could not be decompressed.

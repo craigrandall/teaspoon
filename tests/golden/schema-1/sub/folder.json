@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "kind": "folder",
+  "directory": {
+    "original": "sub",
+    "adjustments": []
+  },
+  "children": [
+    {
+      "kind": "message",
+      "directory_name": "In a folder"
+    }
+  ]
+}

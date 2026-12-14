@@ -150,7 +150,7 @@ grow later already separated.
  |                   writer needs it -> model.rs `MessageContent`
  |
  +-- archive.rs      pure rendering, no I/O: message.md, metadata.json,
- |                   folder.json (draft schema "0.1-draft")
+ |                   folder.json (schema "1.0")
  |
  +-- export.rs       render everything in memory -> preflight against the
                      target (counts only) -> consent -> write through

@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "kind": "message",
+  "source_file": "broken.msg",
+  "subject": null,
+  "internet_message_id": null,
+  "time_filetime": null,
+  "directory": {
+    "original": "",
+    "adjustments": [
+      "empty_fallback"
+    ]
+  },
+  "body": null,
+  "envelope": null,
+  "attachments_not_extracted": null,
+  "attachments": null,
+  "content_sha256": null,
+  "status": "failed",
+  "status_reasons": [
+    "message_unreadable"
+  ]
+}

@@ -39,8 +39,8 @@ use sha2::{Digest, Sha256};
 use crate::archive::{
     AttachmentRecord, BODY_HTML_NAME, BODY_RTF_NAME, BODY_TXT_NAME, BodyOutcome, ChildRecord,
     FOLDER_JSON_NAME, FolderMetadata, METADATA_JSON_NAME, NameRecord, PstIdentity, RootCounts,
-    RootRecord, RootSpec, ScopeRecord, SourceRecord, TOOL_NAME, Unread, adjustment_names,
-    failed_metadata, method_label, to_json,
+    RootRecord, RootSpec, SCHEMA_DRAFT, SCHEMA_MAJOR, ScopeRecord, SourceRecord, TOOL_NAME, Unread,
+    adjustment_names, failed_metadata, method_label, to_json,
 };
 use crate::body::{BodySource, LossReason};
 use crate::dry_run::{SourceKind, classify_source, input_leaf_name, root_stem, root_units};
@@ -103,6 +103,8 @@ pub(crate) enum Ownership {
     Owned,
     /// Holds a root `folder.json` written by `tsp` for a different source.
     OtherSource,
+    /// Holds a root `folder.json` written by `tsp` with a newer schema major than this build's.
+    NewerSchema,
     /// Exists, is not empty, and `tsp` did not create it (or it is not a directory).
     NotOwned,
 }
@@ -114,6 +116,7 @@ impl Ownership {
             Ownership::Empty => "empty",
             Ownership::Owned => "owned",
             Ownership::OtherSource => "other_source",
+            Ownership::NewerSchema => "newer_schema",
             Ownership::NotOwned => "not_owned",
         }
     }
@@ -136,6 +139,7 @@ pub(crate) struct Preflight {
 pub(crate) enum RefuseReason {
     NotOwned,
     SourceMismatch,
+    NewerSchema,
     Blocked,
     NeedsConsent,
     PlanOverBudget,
@@ -154,6 +158,7 @@ pub(crate) fn decide(p: &Preflight, overwrite: bool, interactive: bool) -> Decis
     match p.ownership {
         Ownership::NotOwned => return Decision::Refuse(RefuseReason::NotOwned),
         Ownership::OtherSource => return Decision::Refuse(RefuseReason::SourceMismatch),
+        Ownership::NewerSchema => return Decision::Refuse(RefuseReason::NewerSchema),
         Ownership::Absent | Ownership::Empty | Ownership::Owned => {}
     }
     if p.blocked > 0 {
@@ -172,6 +177,7 @@ fn refusal_label(reason: RefuseReason) -> &'static str {
     match reason {
         RefuseReason::NotOwned => "refused_target_not_owned",
         RefuseReason::SourceMismatch => "refused_target_source_mismatch",
+        RefuseReason::NewerSchema => "refused_target_newer_schema",
         RefuseReason::Blocked => "refused_target_blocked",
         RefuseReason::NeedsConsent => "refused_needs_consent",
         RefuseReason::PlanOverBudget => "refused_plan_over_budget",
@@ -182,6 +188,7 @@ fn refusal_message(reason: RefuseReason, p: &Preflight) -> String {
     match reason {
         RefuseReason::NotOwned => "the target directory already exists and was not created by tsp; nothing was written".to_string(),
         RefuseReason::SourceMismatch => "the target directory holds an export of a different source; nothing was written".to_string(),
+        RefuseReason::NewerSchema => "the target directory holds an export with a newer archive schema; use a newer tsp or another --out; nothing was written".to_string(),
         RefuseReason::Blocked => format!(
             "{} planned file(s) cannot be written because something else occupies their place; nothing was written",
             p.blocked
@@ -1034,13 +1041,15 @@ fn classify_target(root_dir: &Path, source: &SourceRecord) -> Ownership {
     }
     match std::fs::read_to_string(root_dir.join(FOLDER_JSON_NAME)) {
         Ok(text) => match serde_json::from_str::<serde_json::Value>(&text) {
-            Ok(value) if is_root_marker(&value) => {
-                if same_source(&value, source) {
-                    Ownership::Owned
-                } else {
-                    Ownership::OtherSource
-                }
-            }
+            // The version is judged before the source: a newer major may record its source
+            // differently.
+            Ok(value) if is_root_marker(&value) => match schema_major(&value) {
+                Some(SCHEMA_MAJOR) if same_source(&value, source) => Ownership::Owned,
+                Some(SCHEMA_MAJOR) => Ownership::OtherSource,
+                Some(major) if major > SCHEMA_MAJOR => Ownership::NewerSchema,
+                // Absent or malformed: `tsp` never wrote such a root, so leave it alone.
+                _ => Ownership::NotOwned,
+            },
             _ => Ownership::NotOwned,
         },
         Err(_) => match std::fs::read_dir(root_dir) {
@@ -1054,6 +1063,21 @@ fn classify_target(root_dir: &Path, source: &SourceRecord) -> Ownership {
             Err(_) => Ownership::NotOwned,
         },
     }
+}
+
+/// The major of a root's `schema_version`: `<major>.<minor>` in digits, or the draft value of
+/// earlier releases, which counts as the current major (schema document, section 2).
+fn schema_major(value: &serde_json::Value) -> Option<u64> {
+    let version = value.get("schema_version")?.as_str()?;
+    if version == SCHEMA_DRAFT {
+        return Some(SCHEMA_MAJOR);
+    }
+    let (major, minor) = version.split_once('.')?;
+    let digits = |part: &str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    if !digits(major) || !digits(minor) {
+        return None;
+    }
+    major.parse().ok()
 }
 
 fn is_root_marker(value: &serde_json::Value) -> bool {
@@ -1278,6 +1302,7 @@ pub(crate) fn run_export(
     let early_refusal = match ownership {
         Ownership::NotOwned => Some(RefuseReason::NotOwned),
         Ownership::OtherSource => Some(RefuseReason::SourceMismatch),
+        Ownership::NewerSchema => Some(RefuseReason::NewerSchema),
         Ownership::Absent | Ownership::Empty | Ownership::Owned => None,
     };
     if let Some(reason) = early_refusal {
@@ -3016,9 +3041,89 @@ mod tests {
             Refuse(Why::SourceMismatch)
         );
         assert_eq!(
+            decide(&pre(Own::NewerSchema, 0, 0), true, true),
+            Refuse(Why::NewerSchema)
+        );
+        assert_eq!(
             decide(&pre(Own::Owned, 0, 2), true, true),
             Refuse(Why::Blocked)
         );
+    }
+
+    #[test]
+    fn the_schema_version_of_a_root_decides_whether_it_may_be_replaced() {
+        let dir = temp_dir("schema");
+        let source = SourceRecord {
+            kind: SOURCE_MSG_FILE,
+            name: "a.msg".to_string(),
+            size_bytes: 0,
+            sha256: None,
+            sha256_scope: HASH_SCOPE_FILE,
+        };
+        let root = |version: &str, name: &str| {
+            format!(
+                r#"{{{version}"kind":"archive_root","root":{{"tool":"teaspoon","source":{{"kind":"msg_file","name":"{name}"}}}}}}"#
+            )
+        };
+        let classify = |text: String| {
+            std::fs::write(dir.join(FOLDER_JSON_NAME), text).unwrap();
+            classify_target(&dir, &source)
+        };
+        std::fs::create_dir_all(&dir).unwrap();
+        for version in ["1.0", "1.7", "0.1-draft"] {
+            let field = format!(r#""schema_version":"{version}","#);
+            assert_eq!(
+                classify(root(&field, "a.msg")),
+                Ownership::Owned,
+                "{version}"
+            );
+            assert_eq!(classify(root(&field, "b.msg")), Ownership::OtherSource);
+        }
+        for version in ["2.0", "10.3"] {
+            let field = format!(r#""schema_version":"{version}","#);
+            assert_eq!(classify(root(&field, "a.msg")), Ownership::NewerSchema);
+            assert_eq!(classify(root(&field, "b.msg")), Ownership::NewerSchema);
+        }
+        for field in [
+            "",
+            r#""schema_version":1,"#,
+            r#""schema_version":"2","#,
+            r#""schema_version":"0.2","#,
+            r#""schema_version":"1.x","#,
+            r#""schema_version":"+2.0","#,
+        ] {
+            assert_eq!(
+                classify(root(field, "a.msg")),
+                Ownership::NotOwned,
+                "{field}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_newer_schema_is_not_replaced_even_with_overwrite() {
+        let dir = temp_dir("newer");
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("a.msg");
+        write_msg(&file, "Subject", Some("Hello"), false);
+        let out = dir.join("out");
+        let options = ExportOptions {
+            overwrite: true,
+            source_hash: true,
+            interactive: false,
+        };
+        let run = || run_export(&file, &out, &options, &mut |_| false).unwrap();
+        assert_eq!(run(), ExportStatus::Completed);
+        let marker = out.join("a").join(FOLDER_JSON_NAME);
+        let newer = std::fs::read_to_string(&marker)
+            .unwrap()
+            .replace(r#""schema_version": "1.0""#, r#""schema_version": "2.0""#);
+        std::fs::write(&marker, &newer).unwrap();
+        assert_eq!(run(), ExportStatus::Refused);
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), newer);
+        assert!(!out.join(STAGING_DIR).exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

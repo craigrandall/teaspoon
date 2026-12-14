@@ -1,11 +1,11 @@
-# Example archive (M4c draft format, with the M4d envelope, the M4e-2b body, the M4f-1 attachment records, the M4f-2b `cid:` records, and the v0.1.43 decode record)
+# Example archive (the M4c layout, with the M4d envelope, the M4e-2b body, the M4f-1 attachment records, the M4f-2b `cid:` records, and the v0.1.43 decode record)
 
 This is a small, hand-built illustration of what `tsp <dir> --out <out>` writes, following the accepted ADRs ([naming](../../ADRs/export-naming-collisions-and-path-budgets.md), [identity](../../ADRs/message-and-folder-identity-and-provenance.md), [output posture](../../ADRs/export-output-posture-consent-and-ownership.md), [file contract](../../ADRs/archive-file-contract-and-schema-evolution.md), [body selection and loss](../../ADRs/body-selection-original-bodies-and-formatting-loss.md)). It is synthetic: no real message content appears.
 
-- `Hello World/message.md` and `Hello World/metadata.json` are exactly the committed golden files in `tests/golden/hello/` as of `v0.1.43` (the byte-for-byte output of the code for a synthetic message). `metadata.json` changed in M4e-2b: the `body` object now records the source, the converter, the preprocessing, the kept original files, and the loss, and `message.md` is unchanged for a plain-text message. In M4f-1 `metadata.json` gained an `attachments` array (empty here, because this message has no attachments). In M4f-2b the `body` object's `cid_references` gained the rewrite counts (all zero here, because this message has no `cid:` links), and every attachment record gained `inline`. In v0.1.43 the `body` object gained `decoding` (`null` here, because the body is plain text; for an HTML body it lists the code pages the HTML was decoded under, see below).
+- `Hello World/message.md` and `Hello World/metadata.json` are exactly the committed golden files in `tests/golden/hello/` (the byte-for-byte output of the code for a synthetic message). `metadata.json` changed in M4e-2b: the `body` object now records the source, the converter, the preprocessing, the kept original files, and the loss, and `message.md` is unchanged for a plain-text message. In M4f-1 `metadata.json` gained an `attachments` array (empty here, because this message has no attachments). In M4f-2b the `body` object's `cid_references` gained the rewrite counts (all zero here, because this message has no `cid:` links), and every attachment record gained `inline`. In v0.1.43 the `body` object gained `decoding` (`null` here, because the body is plain text; for an HTML body it lists the code pages the HTML was decoded under, see below).
 - `Hello World/body.txt` is the plain-text body as the message stored it (`Line one`, CRLF, `Line two`, CRLF: 20 bytes). The kept body files are byte copies of source content and are exempt from the file contract's UTF-8-without-BOM and LF rules, which is why `body.txt` keeps its CRLF line endings while every generated file uses LF.
-- The two `folder.json` files below were assembled by hand from the draft schema in `src/archive.rs`. Numbers, the tool version, and the hash are **illustrative placeholders**, not output of a run.
-- Everything is the `0.1-draft` format: it may change without notice until the metadata stage freezes it.
+- The two `folder.json` files below were assembled by hand from the schema in `src/archive.rs`. Numbers, the tool version, and the hash are **illustrative placeholders**, not output of a run.
+- Everything is schema `1.0` ([archive-schema-1.md](../schema/archive-schema-1.md)); the goldens of every file kind are in `tests/golden/schema-1/`.
 - A message with a full envelope is shown in `tests/golden/envelope/message.md` (sender, recipients, date, importance, sensitivity); the example here has only a delivery time, so only a `Date` line appears.
 - A message whose body is HTML (native, or recovered from an RTF) has the converted Markdown after the envelope list in `message.md`, and `body.html` (the HTML, as stored or as recovered) and, if the message has them, `body.rtf` and `body.txt` beside it; its `body` object has `source` `native_html` or `rtf_html`, the converter (`htmd`, `0.5.4`), the preprocessing steps that changed something, and the loss, if any. That case has no committed golden file because the Markdown depends on the converter; the export tests assert its structure.
 
@@ -54,7 +54,7 @@ Line two
 
 ```json
 {
-  "schema_version": "0.1-draft",
+  "schema_version": "1.0",
   "kind": "message",
   "source_file": "m.msg",
   "subject": "Hello World",
@@ -106,7 +106,7 @@ Line two
   },
   "attachments_not_extracted": 0,
   "attachments": [],
-  "content_sha256": "<64 hex digits>",
+  "content_sha256": "cef8dcf37311a586a1848d2db0c50205cf9b0f2b1cb7f740443a735a407429d3",
   "status": "complete",
   "status_reasons": []
 }
@@ -166,7 +166,7 @@ The `status_reasons` of that message would also list `attachments_not_extracted`
 
 ```json
 {
-  "schema_version": "0.1-draft",
+  "schema_version": "1.0",
   "kind": "folder",
   "directory": {
     "original": "Projects",
@@ -189,7 +189,7 @@ The `status_reasons` of that message would also list `attachments_not_extracted`
 
 ```json
 {
-  "schema_version": "0.1-draft",
+  "schema_version": "1.0",
   "kind": "archive_root",
   "children": [
     {

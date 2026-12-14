@@ -13,7 +13,6 @@ What is not exported, what is not shown, and what is not built, at tag `v0.1.47`
 
 ## Decided, not built
 
-- The file-contract ADR fixes the rules every archive file follows, but the field-level schemas are drafts (`0.1-draft`) until the metadata stage (M4g); archives written now are expected to be re-exported. The schema frozen at `1.0` is proposed in [schema/archive-schema-1.md](schema/archive-schema-1.md).
 - The naming ADR's rule L4 steps 4 and 5 (flattening over-budget folder chains; a hash-based last-resort name) are not implemented: an entry that cannot fit is reported over budget and the export refuses.
 - The naming ADR's opt-in `--long-paths` and `--max-relative-path N` are not implemented: the path budget is fixed at 259 UTF-16 units, and a plan that does not fit is refused.
 - The planner shortens names only down to fixed floors. When a very long `--out` path leaves too little room, entries are reported over budget (`plan_gate_over_budget`) and an export refuses the plan; the PST fixture shows this with a deliberately long output path.

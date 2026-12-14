@@ -17,6 +17,10 @@ cargo test
 cargo build --release
 ```
 
+`tests/golden/schema-1/` holds the JSON of every file kind of the archive schema. After a deliberate
+schema change, rewrite it with `TSP_UPDATE_GOLDENS=1 cargo test schema_goldens` (the run fails on
+purpose), review the diff, and run the tests again without the variable.
+
 CI (`.github/workflows/ci.yml`) runs the same commands on Linux and Windows, with `--locked` so a
 `Cargo.lock` that has drifted from `Cargo.toml` fails the build.
 

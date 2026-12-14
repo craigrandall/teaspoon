@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "kind": "embedded_message",
+  "source_file": "outer.msg",
+  "subject": "L4",
+  "internet_message_id": null,
+  "time_filetime": 133000000000000000,
+  "directory": {
+    "original": "L4",
+    "adjustments": [
+      "depth_capped"
+    ]
+  },
+  "body": null,
+  "envelope": null,
+  "attachments_not_extracted": 1,
+  "attachments": null,
+  "content_sha256": null,
+  "status": "partial",
+  "status_reasons": [
+    "embedded_depth_capped"
+  ]
+}

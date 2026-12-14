@@ -636,6 +636,97 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// Every `.json` file of an export under `root`, keyed by relative path, with LF line endings.
+    fn json_files(root: &Path) -> BTreeMap<String, String> {
+        tree_files(root)
+            .into_iter()
+            .filter(|(path, _)| path.ends_with(".json"))
+            .map(|(path, bytes)| {
+                let text = String::from_utf8(bytes).expect("JSON is UTF-8");
+                (path, text.replace("\r\n", "\n"))
+            })
+            .collect()
+    }
+
+    /// `tests/golden/schema-1/` holds every JSON file of one synthetic export: each file kind of
+    /// schema `1.0`. Set `TSP_UPDATE_GOLDENS=1` to rewrite it; the test then fails on purpose, so
+    /// a rewrite cannot pass unnoticed. Review the diff before committing it.
+    #[test]
+    fn the_schema_goldens_match_every_file_kind() {
+        let dir = temp_dir("golden");
+        let input = dir.join("in");
+        std::fs::create_dir_all(input.join("sub")).expect("create input");
+        let data = patterned(16);
+        let mut outer = chain(&["Outer", "L1", "L2", "L3", "L4", "L5"]);
+        outer.recipients = vec!["to@example.com"];
+        outer.attachments.push(file_att("data.bin", &data));
+        write_msg(&input.join("outer.msg"), &outer);
+        let inner = msg("In a folder", Some("text"), Vec::new());
+        write_msg(&input.join("sub").join("inner.msg"), &inner);
+        std::fs::write(input.join("broken.msg"), b"not a compound file").expect("write");
+        let out = dir.join("out");
+        assert_eq!(export(&input, &out), ExportStatus::Completed);
+
+        let mut actual = json_files(&out.join("in"));
+        // The three values that change with the build or the input's bytes.
+        let marker = actual.get_mut("folder.json").expect("root folder.json");
+        let value: serde_json::Value = serde_json::from_str(marker).expect("JSON");
+        for (from, to) in [
+            (
+                format!("\"tool_version\": {}", value["root"]["tool_version"]),
+                "\"tool_version\": \"<tool version>\"",
+            ),
+            (
+                format!("\"size_bytes\": {}", value["root"]["source"]["size_bytes"]),
+                "\"size_bytes\": 0",
+            ),
+            (
+                format!("\"sha256\": {}", value["root"]["source"]["sha256"]),
+                "\"sha256\": \"<sha256>\"",
+            ),
+        ] {
+            assert_eq!(marker.matches(&from).count(), 1, "{from}");
+            *marker = marker.replace(&from, to);
+        }
+
+        // Each file kind is present, so a change of the inputs cannot drop one unnoticed.
+        let values: Vec<serde_json::Value> = actual
+            .values()
+            .map(|text| serde_json::from_str(text).expect("JSON"))
+            .collect();
+        for kind in ["archive_root", "folder", "message", "embedded_message"] {
+            assert!(values.iter().any(|v| v["kind"] == kind), "no {kind}");
+        }
+        assert!(values.iter().any(|v| v["status"] == "failed"), "no failed");
+        assert!(
+            values.iter().any(|v| v["status_reasons"]
+                .as_array()
+                .is_some_and(|r| r.iter().any(|r| r == "embedded_depth_capped"))),
+            "no depth-capped record"
+        );
+
+        let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/schema-1");
+        if std::env::var_os("TSP_UPDATE_GOLDENS").is_some() {
+            let _ = std::fs::remove_dir_all(&golden);
+            for (path, text) in &actual {
+                let target = golden.join(path);
+                std::fs::create_dir_all(target.parent().expect("parent")).expect("create");
+                std::fs::write(target, text).expect("write golden");
+            }
+            panic!("goldens rewritten: review the diff, then run without TSP_UPDATE_GOLDENS");
+        }
+        let expected = json_files(&golden);
+        assert_eq!(
+            actual.keys().collect::<Vec<_>>(),
+            expected.keys().collect::<Vec<_>>(),
+            "the set of JSON files differs from the goldens"
+        );
+        for (path, text) in &actual {
+            assert_eq!(text, &expected[path], "{path}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     // ---- what is not a nested message --------------------------------------------------
 
     #[test]

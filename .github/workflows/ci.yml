@@ -72,3 +72,6 @@ jobs:
 
       - name: Module table is current
         run: python3 tools/gen_module_table.py --check
+
+      - name: Golden archive content hashes
+        run: python3 tools/check_content_hash_study.py --verify --root tests/golden/schema-1

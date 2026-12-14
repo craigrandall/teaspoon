@@ -5,8 +5,8 @@
 //!
 //! No I/O. Output is deterministic: struct fields serialize in declaration order, there are no
 //! maps, no absolute paths, and no export-time values, so two exports of the same input are
-//! byte-identical. The schemas are **drafts** (`schema_version` is `0.1-draft`); they stay
-//! drafts until M4g freezes them (see the archive file contract ADR).
+//! byte-identical. `schema_version` is `1.0`; `docs/schema/archive-schema-1.md` is the normative
+//! text, and a change of field or meaning follows its version rule (section 2).
 
 use std::collections::BTreeSet;
 
@@ -40,7 +40,11 @@ use crate::vocab::{
 };
 pub(crate) use crate::vocab::{BODY_HTML_NAME, BODY_RTF_NAME, BODY_TXT_NAME};
 
-pub(crate) const SCHEMA_VERSION: &str = "0.1-draft";
+pub(crate) const SCHEMA_VERSION: &str = "1.0";
+/// The major of `SCHEMA_VERSION`: the newest this build may replace.
+pub(crate) const SCHEMA_MAJOR: u64 = 1;
+/// What releases through `v0.1.47` wrote. `tsp` still counts such an archive as its own.
+pub(crate) const SCHEMA_DRAFT: &str = "0.1-draft";
 pub(crate) const TOOL_NAME: &str = "teaspoon";
 pub(crate) const FOLDER_JSON_NAME: &str = layout::FOLDER_JSON;
 pub(crate) const MESSAGE_MD_NAME: &str = layout::MESSAGE_MD;
