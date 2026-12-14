@@ -1485,3 +1485,32 @@ Other checks: `verify-cid-links.ps1` on the `crkb.pst` export found 6,508 `messa
 It shows that the exporter writes the new fields and values on the three inputs available, that nothing unreadable was met on them, that the three trees are stable across two roots, and that the `.msg` outputs the old baseline compares did not move. It does not show: a `failed` record, `recipients_incomplete`, or `body_form_unreadable` on real data (the unit tests that exercise them use synthetic `.msg` files; no PST fixture triggers the PST paths); a PST search folder or a folder whose tables the crate could not read (the counts are 0, so the comparison itself has found nothing to compare); a file-by-file comparison of the 0.1.47 and 0.1.46 exports; peak memory or run time at this build; Outlook's reading of any of it; or an ANSI PST.
 
 **Open after this release.** M4g-2; decisions 19 and 21; an ANSI refusal fixture; the BSD-3-Clause notice for a distributed binary; the temporary spike module.
+
+## v0.1.48: M4g-2, content hash and schema 1.0 (2026-12-13)
+
+Plan decisions: the M4g proposal of 2026-11-21 and the owner's "Go" on the M4g-2 recommendations (2026-12-12). The build is commit `49ad93e`, `Cargo.toml` 0.1.48. All figures are counts from `tools/check_content_hash_study.py` and the export reports; nothing here carries a name, a path, or a subject from the real mailbox.
+
+| | `.msg` corpus | tester | `crkb.pst` |
+|---|---|---|---|
+| output root, units | 12 | 25 | 17 |
+| `export_tree_sha256`, first and repeat export | `79e486f33f10a2893887df3155313a23e27baf25d2b0e13102be6c11773840d1` | `36fd4682088c72f1df5433d0676d4f484f1f9c12bbe39033df4d190b7a1d4255` | `9b8e0fbca063aed8b3933a16cee6730f042c6f707c774cddd03935b06c8f1728` |
+| files written; repeat | 217; 0 | 269; 0 | 28222; 0 |
+| read-back mismatches | 0 | 0 | 0 |
+| messages failed | 0 | 0 | 0 |
+| attachments extracted | 32 | 78 | 7016 |
+| attachments failed | 0 | 1 | 0 |
+| embedded messages extracted | 3 | 0 | 0 |
+| content duplicate groups | 4 | 15 | 541 |
+| content duplicate messages | 8 | 35 | 1212 |
+| `--verify`: records equal | 37 | 60 | 6508 |
+| `--verify`: null as required | 0 | 0 | 0 |
+| `--verify`: failures | 0 | 0 | 0 |
+| against the M4g-2b export (`0.1.47`) | only the version strings differ | only the version strings differ | only the version strings differ |
+
+Other checks: `--verify`, `--verify-envelope`, `--verify-bodies`, `--verify-attachments` over the `.msg` corpus, every mismatch counter 0 except `rtf_decompressed_bytes_mismatch=1` (delta -1, the known `msg_parser` dictionary divergence). `verify-cid-links.ps1` on the `crkb.pst` export: 6,508 `message.md` files, 2,973 links, 2,973 resolving, 0 `cid:` links left, 0 gate violations. `verify-split.ps1` against `v0.1.19.1`: identical on all three outputs.
+
+### What this does and does not show
+
+It shows that each export is stable on a repeat, that every recorded `content_sha256` equals the one recomputed from its own `metadata.json` by a second implementation, and that the report's duplicate counts match the archive. It does not show: that the recorded metadata matches the source message; a `failed` or depth-capped record on real data; equality of hashes across a `.msg` and a PST copy of one message; peak memory or run time at this build; or an ANSI PST.
+
+**Open after this release.** Decisions 19 and 21; an ANSI refusal fixture; the BSD-3-Clause notice for a distributed binary; the temporary spike module.
