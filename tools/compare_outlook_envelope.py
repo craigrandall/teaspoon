@@ -12,6 +12,10 @@ four bytes (little-endian) of Outlook's entry ID (24 bytes or more) against
 against the store's provider UID as well. `--partial` is for a dump made with `-MinRecipients`:
 messages that are only in the export are expected then, and do not fail the run.
 
+The run also fails (`result=triage`) when the dump holds an item the export lacks
+(`outlook_only`), when a node ID appears twice in the dump or the export, when an entry ID cannot
+be read, or when a joined record has no envelope (a `failed` record).
+
 It prints counts only. `--details` writes each mismatch (node ID, field, both values) to a local
 file for triage; that file holds real content, so keep it on this machine.
 
@@ -64,8 +68,9 @@ def norm(value) -> str:
     return "" if value is None else str(value)
 
 
-def exported_messages(root: Path) -> dict[int, dict]:
+def exported_messages(root: Path) -> tuple[dict[int, dict], int]:
     messages: dict[int, dict] = {}
+    duplicates = 0
     for current, _dirs, names in os.walk(long_path(root)):
         if "metadata.json" not in names:
             continue
@@ -75,8 +80,9 @@ def exported_messages(root: Path) -> dict[int, dict]:
             meta = json.loads(handle.read().decode("utf-8"))
         identity = meta.get("pst_identity")
         if meta.get("kind") == "message" and identity:
+            duplicates += identity["node_id"] in messages
             messages[identity["node_id"]] = meta
-    return messages
+    return messages, duplicates
 
 
 def dump_records(path: Path) -> list[dict]:
@@ -132,13 +138,15 @@ def main() -> int:
     parser.add_argument("--partial", action="store_true", help="the dump holds only some messages")
     args = parser.parse_args()
 
-    exported = exported_messages(args.export_root)
+    exported, export_duplicates = exported_messages(args.export_root)
     records = dump_records(args.dump)
     details = open(args.details, "w", encoding="utf-8") if args.details else None
 
     tally: Counter[str] = Counter()
     dump_by_node: dict[int, dict] = {}
     layout_unreadable = 0
+    dump_duplicates = 0
+    envelope_not_read = 0
     entry_lengths: Counter[int] = Counter()
     for record in records:
         entry_lengths[len(norm(record.get("entry_id")))] += 1
@@ -146,6 +154,7 @@ def main() -> int:
         if parts is None:
             layout_unreadable += 1
             continue
+        dump_duplicates += parts[0] in dump_by_node
         dump_by_node[parts[0]] = {**record, "_provider_uid": parts[1]}
 
     def note(node: int, field: str, ours, theirs) -> None:
@@ -186,7 +195,11 @@ def main() -> int:
             continue
         joined += 1
         uid_match += record["_provider_uid"] == meta["pst_identity"]["provider_uid"]
-        env = meta["envelope"]
+        env = meta.get("envelope")
+        if env is None:
+            envelope_not_read += 1
+            note(node, "envelope_not_read", None, None)
+            continue
 
         for label, ours, prefix in (
             ("sender", env.get("sender"), "sender"),
@@ -283,7 +296,11 @@ def main() -> int:
     print(f"entry_ids_unreadable={layout_unreadable}")
     print(f"joined_on_node_id={joined}")
     print(f"export_only={len(set(exported) - set(dump_by_node))}")
-    print(f"outlook_only={len(set(dump_by_node) - set(exported))}")
+    outlook_only = len(set(dump_by_node) - set(exported))
+    print(f"outlook_only={outlook_only}")
+    print(f"export_duplicate_node_ids={export_duplicates}")
+    print(f"outlook_duplicate_node_ids={dump_duplicates}")
+    print(f"export_envelope_not_read={envelope_not_read}")
     print(f"provider_uid_matches={uid_match}")
     mismatches = 0
     for key in sorted(tally):
@@ -293,7 +310,8 @@ def main() -> int:
     unmatched = 0 if args.partial else len(exported) - joined
     print(f"partial={int(args.partial)}")
     print(f"field_mismatches_total={mismatches}")
-    clean = mismatches == 0 and unmatched == 0 and uid_match == joined and joined > 0
+    problems = outlook_only + export_duplicates + dump_duplicates + envelope_not_read + layout_unreadable
+    clean = mismatches == 0 and unmatched == 0 and problems == 0 and uid_match == joined and joined > 0
     print("result=" + ("pass" if clean else "triage"))
     return 0 if clean else 1
 

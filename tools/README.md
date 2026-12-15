@@ -26,6 +26,7 @@ Two kinds of script live here. Every script prints counts and structural facts o
 | `check_content_hash_study.py` | The Q11 study: how well a strict content hash groups duplicate messages against Internet message IDs; `--verify` recomputes every recorded `content_sha256`; read-only |
 | `dump-outlook-envelope.ps1` | Dumps the raw envelope properties of a PST as Classic Outlook reads them (the oracle); the file holds real addresses, so keep it local |
 | `count-outlook-attachments.ps1` | Folder, item and attachment counts of a PST as Classic Outlook reads them, and the messages whose attachment count differs from the export's |
+| `compare-outlook-attachments.ps1` | The bytes of a PST export's attachment files against what Classic Outlook saves, matched per message by SHA-256; writes each attachment briefly to a temporary folder |
 | `check_envelope_export.py` | Two PST exports made before and after the envelope drop (0.1.44): only the envelope object and the header lines of `message.md` may differ |
 | `compare_outlook_envelope.py` | Compares an export's PST envelopes with that Outlook dump, joined on node ID |
 

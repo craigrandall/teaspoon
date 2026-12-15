@@ -1,6 +1,6 @@
 # Status
 
-The state at tag `v0.1.48` (`Cargo.toml` 0.1.48). This page states only what holds today: a later release replaces the sentence it corrects. What is not shown, and the limits, are in [limitations.md](limitations.md); the history is in [../CHANGELOG.md](../CHANGELOG.md) and, release by release, in [history/status-by-milestone.md](history/status-by-milestone.md); the evidence is in [verification/m4-results.md](verification/m4-results.md).
+The state at tag `v0.1.48.1` (the code is `v0.1.48`; `Cargo.toml` 0.1.48). This page states only what holds today: a later release replaces the sentence it corrects. What is not shown, and the limits, are in [limitations.md](limitations.md); the history is in [../CHANGELOG.md](../CHANGELOG.md) and, release by release, in [history/status-by-milestone.md](history/status-by-milestone.md); the evidence is in [verification/m4-results.md](verification/m4-results.md).
 
 ## Stages
 
