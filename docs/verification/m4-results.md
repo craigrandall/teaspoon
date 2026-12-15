@@ -1514,3 +1514,23 @@ Other checks: `--verify`, `--verify-envelope`, `--verify-bodies`, `--verify-atta
 It shows that each export is stable on a repeat, that every recorded `content_sha256` equals the one recomputed from its own `metadata.json` by a second implementation, and that the report's duplicate counts match the archive. It does not show: that the recorded metadata matches the source message; a `failed` or depth-capped record on real data; equality of hashes across a `.msg` and a PST copy of one message; peak memory or run time at this build; or an ANSI PST.
 
 **Open after this release.** Decisions 19 and 21; an ANSI refusal fixture; the BSD-3-Clause notice for a distributed binary; the temporary spike module.
+
+## Decision 21: independent count and full Outlook comparison of `crkb.pst` (2026-12-14)
+
+The owner's run on Windows. Outlook's object model read a byte-identical copy of the exported file, opened by hand.
+
+**Inputs.** Source `crkb.pst`, SHA-256 `30fc776b7dfb731765aa6e2d4df0b4b1a074d4ac34dd2f838e26affd2ca217aa`, hashed on the copy before Outlook opened it and equal to `root.source.sha256` of the export. The export is the `0.1.48` export (output root 17 units). The scripts are `tools/dump-outlook-envelope.ps1` and `tools/compare_outlook_envelope.py` as at commit `1e3f91d`. The Outlook version was not recorded.
+
+A dry run on the copy reported `source_messages_unreadable=0`, `source_non_mail_items=0`, and `source_associated_items_skipped=21`.
+
+| Count | Outlook | Export |
+|---|---|---|
+| folders below the root | 35 | 35 |
+| items | 6508 | 6508 messages (0 failed) |
+| attachments | 7011 | 7016 |
+
+**Comparison.** 6,508 mail items dumped, 6,508 joined on node ID, `export_only=0`, `outlook_only=0`, `provider_uid_matches=6508`, `field_mismatches_total=0`, `result=pass`. Submit and delivery times matched read as UTC. Recipients matched in order in To, Cc, and Bcc on every message. Counted apart, as before: a default sensitivity reported where the PST stores none (4,264), and a recipient SMTP address reported where the PST has no SMTP column (4,343).
+
+**The five attachments.** Five messages, all of class `IPM.Note`, each have one more attachment in the export than in Outlook's `Attachments` collection. In all five the extra one is a by-value `.py` file; the other attachments match by extension. `.py` is on [Microsoft's list of file types Outlook blocks](https://support.microsoft.com/en-US/Outlook/blocked-attachments-in-outlook), and 7,011 + 5 = 7,016. That blocking is the reason Outlook does not list them is an inference: the messages were not inspected in Outlook's window.
+
+**Not shown.** That attachment bytes equal what Outlook would save (only counts were compared, and extensions on the five messages); the content of the five blocked files; bodies; non-mail items (this file has none); ANSI; another producer. The comparer passes when Outlook holds an item the export lacks, so `outlook_only=0` was read from its output, not enforced by it. The 7,041 mail items read on 2026-11-17 from an earlier mounted store did not recur; what that store held is not established.

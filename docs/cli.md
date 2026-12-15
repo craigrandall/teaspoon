@@ -21,7 +21,8 @@ cargo run --release -- --verify-attachments --recursive .\folder-of-msgs\   # ..
 cargo run --release --features bakeoff -- --bakeoff-md --bakeoff-dump .\md .\dump   # M4e-0: HTML-to-Markdown bake-off over a --dump-deencap directory
 cargo run --release -- .\sample.pst --out .\tsp-out --dry-run        # plan an export; print the naming census
 cargo run --release -- .\folder-of-msgs\ --out .\tsp-out --dry-run
-$env:TSP_PST_PASSWORD = '...'                                          # v0.1.39: the password of a password-protected PST (never an argument)
+$s = Read-Host -AsSecureString "crkb password"                         # v0.1.39: the password of a password-protected PST (never an argument)
+$env:TSP_PST_PASSWORD = [Net.NetworkCredential]::new('', $s).Password
 cargo run --release -- .\protected.pst                                 # refused (exit code 2) unless TSP_PST_PASSWORD verifies
 cargo run --release -- .\sample.msg --out .\tsp-out                  # export (.msg; a Unicode .pst too since v0.1.41)
 cargo run --release -- .\folder-of-msgs\ --out .\tsp-out --overwrite
@@ -86,8 +87,8 @@ A PST can carry a password. In the format that password is not encryption: MS-PS
 - This is conformance with the format, not security: any tool that skips the check can read the file. A PST whose header marks its data as encrypted by Windows Information Protection (`bCryptMethod` 0x10) is a different case: `outlook-pst` does not know that method, so such a file fails to open with a generic error, and no password changes that.
 
 ```powershell
-$s = Read-Host 'PST password' -AsSecureString
-$env:TSP_PST_PASSWORD = [Runtime.InteropServices.Marshal]::PtrToStringBSTR([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s))
+$s = Read-Host -AsSecureString "crkb password"
+$env:TSP_PST_PASSWORD = [Net.NetworkCredential]::new('', $s).Password
 tsp .\protected.pst
 Remove-Item Env:TSP_PST_PASSWORD
 ```
