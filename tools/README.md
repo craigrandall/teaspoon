@@ -29,5 +29,6 @@ Two kinds of script live here. Every script prints counts and structural facts o
 | `compare-outlook-attachments.ps1` | The bytes of a PST export's attachment files against what Classic Outlook saves, matched per message by SHA-256; writes each attachment briefly to a temporary folder |
 | `check_envelope_export.py` | Two PST exports made before and after the envelope drop (0.1.44): only the envelope object and the header lines of `message.md` may differ |
 | `compare_outlook_envelope.py` | Compares an export's PST envelopes with that Outlook dump, joined on node ID |
+| `damaged-pst-run.ps1` | Builds damaged copies of a small PST (truncated, mid-file, header) and reports exit classes and leftovers, counts only. If you'd like me to write the revised file, send me the current contents |
 
 These scripts are not run by CI: a green CI run does not show that any of them passed.
