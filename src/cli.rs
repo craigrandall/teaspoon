@@ -166,7 +166,8 @@ pub(crate) struct Args {
     pub(crate) no_source_hash: bool,
 
     /// Exit with status 3, after the archive is written, when any message or attachment could
-    /// not be read (each is recorded as failed and counted in the report). Without it such an
+    /// not be read (each is recorded as failed), part of the input was not exported, or a
+    /// folder held less than it says; all of it is counted in the report. Without it such an
     /// export exits 0 and only warns on standard error.
     #[arg(long, requires = "out", conflicts_with = "dry_run")]
     pub(crate) fail_on_loss: bool,

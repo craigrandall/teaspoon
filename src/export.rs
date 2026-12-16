@@ -325,11 +325,18 @@ pub(crate) struct ExportReport {
 }
 
 impl ExportReport {
-    /// True when a message or an attachment could not be read (each is recorded as failed).
-    /// This is the loss `--fail-on-loss` turns into exit status 3; an attachment that is not
-    /// extracted by design (an OLE object, a by-reference attachment) is not a failure.
+    /// True when a message or an attachment could not be read (each is recorded as failed),
+    /// when part of the input was not exported (a source that could not be opened, a directory
+    /// below the depth cap), or when a folder held less than it says. These are the cases that
+    /// print a warning, and the loss `--fail-on-loss` turns into exit status 3. An attachment
+    /// that is not extracted by design (an OLE object, a by-reference attachment) is not a
+    /// failure.
     fn has_unread_data(&self) -> bool {
-        self.messages_failed > 0 || self.attachments_failed > 0
+        self.messages_failed > 0
+            || self.attachments_failed > 0
+            || self.source_open_errors > 0
+            || self.source_directories_beyond_depth_cap > 0
+            || self.folder_count_shortfalls > 0
     }
 
     /// Tallies one message's body into the content-free counters.
@@ -2888,7 +2895,7 @@ mod tests {
     }
 
     #[test]
-    fn only_a_failed_message_or_a_failed_attachment_counts_as_unread_data() {
+    fn only_unread_or_unexported_data_counts_as_unread_data() {
         let mut report = ExportReport::default();
         assert!(!report.has_unread_data());
         // Not extracted by design is not a failure.
@@ -2899,6 +2906,20 @@ mod tests {
         report.messages_failed = 0;
         report.attachments_failed = 1;
         assert!(report.has_unread_data());
+        report.attachments_failed = 0;
+        for set in [
+            |r: &mut ExportReport| r.source_open_errors = 1,
+            |r: &mut ExportReport| r.source_directories_beyond_depth_cap = 1,
+            |r: &mut ExportReport| r.folder_count_shortfalls = 1,
+        ] {
+            let mut each = ExportReport::default();
+            set(&mut each);
+            assert!(each.has_unread_data());
+        }
+        // Counted and reported, but nothing is missing.
+        report.search_folders = 3;
+        report.associated_items_skipped = 2;
+        assert!(!report.has_unread_data());
     }
 
     #[test]

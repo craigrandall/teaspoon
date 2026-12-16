@@ -4,8 +4,10 @@
 //! attachment (extracted or not, with size and SHA-256 when extracted).
 //!
 //! No I/O. Output is deterministic: struct fields serialize in declaration order, there are no
-//! maps, no absolute paths, and no export-time values, so two exports of the same input are
-//! byte-identical. `schema_version` is `1.0`; `docs/schema/archive-schema-1.md` is the normative
+//! maps, no absolute paths, and no export-time values, so two exports of the same source file
+//! (same name and bytes) at output roots of the same length are byte-identical: the root records
+//! the source's name, size and SHA-256, and names near the path budget depend on the root's
+//! length. `schema_version` is `1.0`; `docs/schema/archive-schema-1.md` is the normative
 //! text, and a change of field or meaning follows its version rule (section 2).
 
 use std::collections::BTreeSet;
