@@ -164,6 +164,12 @@ pub(crate) struct Args {
     /// `folder.json`.
     #[arg(long, requires = "out")]
     pub(crate) no_source_hash: bool,
+
+    /// Exit with status 3, after the archive is written, when any message or attachment could
+    /// not be read (each is recorded as failed and counted in the report). Without it such an
+    /// export exits 0 and only warns on standard error.
+    #[arg(long, requires = "out", conflicts_with = "dry_run")]
+    pub(crate) fail_on_loss: bool,
 }
 
 pub(crate) enum InputKind {

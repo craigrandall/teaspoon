@@ -72,11 +72,43 @@ const EXIT_ERROR: i32 = 1;
 /// consent, and a password-protected PST whose password is missing or wrong.
 const EXIT_REFUSED: i32 = 2;
 
+/// Exit status of an export that wrote its archive but could not read a message or an
+/// attachment (each is recorded as failed in the archive and counted in the report), when
+/// `--fail-on-loss` was given. Without that flag such an export exits 0.
+const EXIT_LOSS: i32 = 3;
+
+/// Added to an error whose chain holds an unexpected end of file, so a truncated input says so
+/// instead of ending with a bare I/O message. Content-free: it names no file.
+const TRUNCATED_INPUT: &str =
+    "the input file ends before the structure it declares; it may be truncated";
+
 fn main() {
     if let Err(err) = run() {
-        // The text the default `fn main() -> Result<()>` printed, so standard error is unchanged.
+        let err = explain_truncation(err);
+        // The text the default `fn main() -> Result<()>` printed, so standard error is unchanged
+        // apart from the line `explain_truncation` may add.
         eprintln!("Error: {err:?}");
         std::process::exit(exit_code(&err));
+    }
+}
+
+/// True when any error in the chain is an I/O error of kind unexpected end of file.
+fn ends_early(err: &anyhow::Error) -> bool {
+    err.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|io| io.kind() == std::io::ErrorKind::UnexpectedEof)
+    })
+}
+
+/// Puts [`TRUNCATED_INPUT`] on top of an error caused by an unexpected end of file; every other
+/// error is returned unchanged. The original messages stay in the chain, and the exit status
+/// does not depend on the added context.
+fn explain_truncation(err: anyhow::Error) -> anyhow::Error {
+    if ends_early(&err) {
+        err.context(TRUNCATED_INPUT)
+    } else {
+        err
     }
 }
 
@@ -117,12 +149,16 @@ fn run() -> Result<()> {
             overwrite: args.overwrite,
             source_hash: !args.no_source_hash,
             interactive: std::io::stdin().is_terminal(),
+            fail_on_loss: args.fail_on_loss,
         };
         return match run_export(&args.input, out, &options, &mut prompt_for_consent)? {
             ExportStatus::Completed => Ok(()),
             // Nothing was written; the reason was printed. Exit status 2 is "refused", as
             // distinct from 1 (an error).
             ExportStatus::Refused => std::process::exit(EXIT_REFUSED),
+            // The archive is written and the warnings were printed; the exit status tells the
+            // caller that something in it is recorded as failed.
+            ExportStatus::CompletedWithLoss => std::process::exit(EXIT_LOSS),
         };
     }
 
@@ -216,9 +252,50 @@ mod exit_status_tests {
     }
 
     #[test]
-    fn the_two_statuses_are_distinct_and_not_success() {
+    fn the_statuses_are_distinct_and_not_success() {
         assert_ne!(EXIT_ERROR, EXIT_REFUSED);
         assert_ne!(EXIT_ERROR, 0);
         assert_ne!(EXIT_REFUSED, 0);
+        assert_ne!(EXIT_LOSS, 0);
+        assert_ne!(EXIT_LOSS, EXIT_ERROR);
+        assert_ne!(EXIT_LOSS, EXIT_REFUSED);
+        assert_eq!(EXIT_LOSS, 3);
+    }
+
+    fn eof() -> std::io::Error {
+        std::io::Error::from(std::io::ErrorKind::UnexpectedEof)
+    }
+
+    #[test]
+    fn an_unexpected_end_of_file_anywhere_in_the_chain_is_explained() {
+        let bare = anyhow::Error::new(eof());
+        assert!(ends_early(&bare));
+        let wrapped = Err::<(), std::io::Error>(eof())
+            .context("failed to read the PST store")
+            .unwrap_err();
+        let explained = explain_truncation(wrapped);
+        let text = format!("{explained:?}");
+        assert!(text.starts_with(TRUNCATED_INPUT), "{text}");
+        assert!(text.contains("failed to read the PST store"), "{text}");
+        assert_eq!(exit_code(&explained), EXIT_ERROR);
+    }
+
+    #[test]
+    fn other_errors_are_not_reworded() {
+        for err in [
+            anyhow!("failed to open PST"),
+            anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::NotFound)),
+            anyhow::Error::new(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
+        ] {
+            assert!(!ends_early(&err));
+            let before = format!("{err:?}");
+            assert_eq!(format!("{:?}", explain_truncation(err)), before);
+        }
+    }
+
+    #[test]
+    fn a_password_refusal_stays_exit_2_whatever_else_is_in_the_chain() {
+        let refusal = anyhow::Error::new(PasswordRefusal::Missing);
+        assert_eq!(exit_code(&explain_truncation(refusal)), EXIT_REFUSED);
     }
 }

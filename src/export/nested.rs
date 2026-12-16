@@ -350,6 +350,7 @@ mod tests {
             overwrite: false,
             source_hash: true,
             interactive: false,
+            fail_on_loss: false,
         };
         run_export(input, out, &options, &mut never_asked).expect("export runs")
     }

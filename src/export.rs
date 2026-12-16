@@ -83,11 +83,18 @@ pub(crate) struct ExportOptions {
     pub(crate) source_hash: bool,
     /// Standard input is a terminal, so the user can be asked.
     pub(crate) interactive: bool,
+    /// `--fail-on-loss`: an export that wrote its archive but could not read a message or an
+    /// attachment ends with [`ExportStatus::CompletedWithLoss`] (exit status 3) instead of
+    /// [`ExportStatus::Completed`].
+    pub(crate) fail_on_loss: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ExportStatus {
     Completed,
+    /// The archive was written, but a message or an attachment could not be read (each is
+    /// recorded as failed) and `--fail-on-loss` was given. Exit code 3.
+    CompletedWithLoss,
     /// Nothing was written (or, for `PlanOverBudget`, nothing was attempted). Exit code 2.
     Refused,
 }
@@ -318,6 +325,13 @@ pub(crate) struct ExportReport {
 }
 
 impl ExportReport {
+    /// True when a message or an attachment could not be read (each is recorded as failed).
+    /// This is the loss `--fail-on-loss` turns into exit status 3; an attachment that is not
+    /// extracted by design (an OLE object, a by-reference attachment) is not a failure.
+    fn has_unread_data(&self) -> bool {
+        self.messages_failed > 0 || self.attachments_failed > 0
+    }
+
     /// Tallies one message's body into the content-free counters.
     fn note_body(&mut self, outcome: &BodyOutcome) {
         match outcome.rendered.source {
@@ -1394,6 +1408,11 @@ pub(crate) fn run_export(
             "warning: some messages could not be read; each is recorded as failed (see export_messages_failed)"
         );
     }
+    if report.attachments_failed > 0 {
+        eprintln!(
+            "warning: some attachments could not be read; each is recorded as failed (see export_attachments_failed)"
+        );
+    }
     if report.folder_count_shortfalls > 0 {
         eprintln!(
             "warning: some folders hold less than they say; messages or subfolders may be missing (see export_source_folder_count_shortfalls)"
@@ -1403,6 +1422,9 @@ pub(crate) fn run_export(
         bail!(
             "read-back found files that differ from what was planned; the archive is not trustworthy"
         );
+    }
+    if options.fail_on_loss && report.has_unread_data() {
+        return Ok(ExportStatus::CompletedWithLoss);
     }
     Ok(ExportStatus::Completed)
 }
@@ -1595,6 +1617,7 @@ mod tests {
             overwrite,
             source_hash: true,
             interactive,
+            fail_on_loss: false,
         }
     }
 
@@ -2865,6 +2888,73 @@ mod tests {
     }
 
     #[test]
+    fn only_a_failed_message_or_a_failed_attachment_counts_as_unread_data() {
+        let mut report = ExportReport::default();
+        assert!(!report.has_unread_data());
+        // Not extracted by design is not a failure.
+        report.attachments_not_extracted = 5;
+        assert!(!report.has_unread_data());
+        report.messages_failed = 1;
+        assert!(report.has_unread_data());
+        report.messages_failed = 0;
+        report.attachments_failed = 1;
+        assert!(report.has_unread_data());
+    }
+
+    #[test]
+    fn fail_on_loss_ends_an_export_with_unreadable_messages_as_completed_with_loss() {
+        let dir = temp_dir("failonloss");
+        let input = dir.join("in");
+        std::fs::create_dir_all(&input).unwrap();
+        write_msg(&input.join("a.msg"), "Good", Some("Hello"), false);
+        std::fs::write(input.join("b.msg"), b"not a compound file").unwrap();
+        let out = dir.join("out");
+        let strict = ExportOptions {
+            fail_on_loss: true,
+            ..opts(false, false)
+        };
+        assert_eq!(
+            export(&input, &out, &strict),
+            ExportStatus::CompletedWithLoss
+        );
+        // The archive is complete and trustworthy: the failed message has its record.
+        let files = tree_files(&out);
+        assert!(files.contains_key("in/Good/message.md"));
+        let failed = meta_of(&files, "in/(no subject)/metadata.json");
+        assert_eq!(failed["status"], "failed");
+        assert!(!out.join(STAGING_DIR).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn without_fail_on_loss_the_same_export_completes() {
+        let dir = temp_dir("nofailonloss");
+        let input = dir.join("in");
+        std::fs::create_dir_all(&input).unwrap();
+        write_msg(&input.join("a.msg"), "Good", Some("Hello"), false);
+        std::fs::write(input.join("b.msg"), b"not a compound file").unwrap();
+        let out = dir.join("out");
+        assert_eq!(
+            export(&input, &out, &opts(false, false)),
+            ExportStatus::Completed
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn fail_on_loss_leaves_a_clean_export_completed() {
+        let dir = temp_dir("failonloss-clean");
+        let input = hello(&dir);
+        let out = dir.join("out");
+        let strict = ExportOptions {
+            fail_on_loss: true,
+            ..opts(false, false)
+        };
+        assert_eq!(export(&input, &out, &strict), ExportStatus::Completed);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_message_that_becomes_unreadable_after_planning_keeps_its_planned_name() {
         let dir = temp_dir("gone");
         let input = dir.join("in");
@@ -3112,6 +3202,7 @@ mod tests {
             overwrite: true,
             source_hash: true,
             interactive: false,
+            fail_on_loss: false,
         };
         let run = || run_export(&file, &out, &options, &mut |_| false).unwrap();
         assert_eq!(run(), ExportStatus::Completed);
