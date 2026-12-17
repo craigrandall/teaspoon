@@ -1538,3 +1538,45 @@ A dry run on the copy reported `source_messages_unreadable=0`, `source_non_mail_
 A first run of the script (before its walk was checked against Outlook's counts) stopped after 1,199 of 6,508 items, with 572 of them returning no attachment list; on those 627 messages 823 of 824 files matched and one `.jpg` was unmatched. The cause was not established, and that `.jpg` did not recur in the complete run. The second run used the hardened script, with Outlook restarted and the copy opened again; the hash of that copy was not reported.
 
 **Not shown.** The content of the five blocked files (Outlook lists none of them, so their bytes have no Outlook counterpart); bodies; non-mail items (this file has none); embedded messages and OLE objects (this file has none extracted); the tester's exported attachments against Outlook; ANSI; another producer. The comparer passed when Outlook held an item the export lacked, so `outlook_only=0` in the run above was read from its output; since 2026-12-15 the comparer fails on that, on a duplicate node ID, on an unreadable entry ID, and on a record without an envelope (tested on synthetic data only). The 7,041 mail items read on 2026-11-17 from an earlier mounted store did not recur; what that store held is not established.
+
+## Damaged PST input: truncated, mid-file and header-corrupted copies of the tester (2026-12-15 and 2026-12-16)
+
+The owner's runs on Windows with `tools/damaged-pst-run.ps1` (commit `9896675`). The harness copies the source, damages the copies, and runs `tsp` on each in three modes (inventory, `--dry-run`, export), with a 120-second timeout per run. It prints exit statuses, line counts and booleans only; it checks that no output mentions a path or file name, that no run panics, that a dry run writes no file, that a failed export leaves no directory or `.tsp-tmp`, and that the source file's SHA-256 is unchanged. Source: `tsp-tester.pst`, 24,396,800 bytes. The first two runs used the code of `9896675` (`Cargo.toml` 0.1.48); the third used `db68156` (also 0.1.48).
+
+| Variant | Damage | Bytes | SHA-256 |
+|---|---|---|---|
+| `v0-control` | none | 24396800 | `611623674e3083781dd3bd012ecfbe3793141fd234304c944d01e3bab1f23324` |
+| `v1-trunc50` | first 50% kept | 12198400 | `6fc1284b4c500e055e195d1874195ab63254cf75f82213212420e363301644f3` |
+| `v2-trunc99` | first 99% kept | 24152832 | `a514799ac9d0bf37726e726012eaa9717fbb81522c4ea35b4ec514d7e8cd229d` |
+| `v3-midcorrupt` | three 4,096-byte ranges overwritten (seed 42) at 25%, 50%, 75% | 24396800 | `1c61bb2e7ce7e9a855462dc058147759b7ad3176cc076eb298cae7477a260d8b` |
+| `v4-hdrcorrupt` | first 16 bytes zeroed | 24396800 | `8fe71ac776be1b762d2eeec3eddb2a27bbd05a363141e7adb9497926abbfac1d` |
+
+**Results at `9896675`** (exit status; standard output lines; standard error lines):
+
+| Variant | Inventory | Dry run | Export | Files written |
+|---|---|---|---|---|
+| `v0-control` | 0; 45; 0 | 0; 55; 0 | 0; 108; 0 | 269 |
+| `v1-trunc50` | 1; 0; 4 | 1; 0; 4 | 1; 0; 4 | 0 |
+| `v2-trunc99` | 0; 45; 0 | 0; 55; 0 | 0; 108; 0 | 269 |
+| `v3-midcorrupt` | 0; 45; 0 | 0; 55; 0 | 0; 111; 1 | 258 |
+| `v4-hdrcorrupt` | 1; 0; 4 | 1; 0; 4 | 1; 0; 4 | 0 |
+
+In all 15 runs: no panic, crash or timeout (each run took about one second or less), no path or file name in any output, no output directory from a dry run, and no output directory or `.tsp-tmp` left by a failed export. The source SHA-256 was unchanged, and the harness found 0 problems.
+
+**`v2-trunc99`.** The 243,968 bytes removed from the end of the source were all zero. The export has the same report counters as the control. Comparing the two exports file by file (with the output folder's name, which is the source's name, replaced): 269 files each, none present in only one, 61 differing, namely the root `folder.json` and the 60 `metadata.json` files. The only differing fields were `source_file` (60 files) and `root.source.name`, `root.source.sha256`, `root.source.size_bytes` (the root). `source_file` holds the file name only (no path separator). No `message.md`, original body file or attachment differs.
+
+**`v3-midcorrupt`.** Inventory and dry run are identical to the control's; the damage shows only in the export. Against the control: messages failed 0 to 1 (envelope messages 60 to 59), planned attachment files 84 to 78, attachments extracted 78 to 69, attachments failed 1 to 4, attachments not extracted 6 to 9, inline `cid:` links 47 to 41, files written 269 to 258. The three added failures are `export_pst_attachment_read_error` lines with `reason=data_read_failed`: one `InvalidBlockCrc`, two `InvalidBlockSize`. The export exited 0 and printed one warning, for the failed message.
+
+**`v1-trunc50` and `v4-hdrcorrupt`** are refused with exit 1 and four lines on standard error, and nothing on standard output. The header error names the field (`Invalid HEADER dwMagic`); the truncation error was only `failed to fill whole buffer`.
+
+**Three findings, and the change for each (plan decision 23, `db68156`, 504 tests, CI green).** The control already has one failed attachment, and it exited 0 with no warning (only failed messages warned). A mid-file export exits 0 although data is lost. The truncation message did not say what was wrong. The changes: a failed attachment now warns; `--fail-on-loss` exits 3 after the archive is written when something is missing; an unexpected end of file adds the line "the input file ends before the structure it declares; it may be truncated".
+
+**Rerun after `db68156`** (same five inputs, same SHA-256 values): exit statuses, classes and file counts unchanged, harness problems 0. Standard error lines: the control, `v2-trunc99` and `v3-midcorrupt` exports each gain the attachment warning (control 0 to 1, `v2-trunc99` 0 to 1, `v3-midcorrupt` 1 to 2); `v1-trunc50` goes from 4 to 5 lines in all three modes (the added truncation line, with the original messages kept below it as numbered causes); `v4-hdrcorrupt` stays at 4.
+
+**`0.1.49` (`e86e506`, 2026-12-16)** widens `--fail-on-loss` to input that was not exported and folders that hold less than they say, and documents the source name in the tree hash. The harness was not rerun for that release, and no run in this section used `--fail-on-loss`.
+
+### What this does and does not show
+
+It shows that on this fixture a truncated, a partly overwritten and a header-corrupted copy are each refused or exported without a panic, a hang or a leak; that loss from block damage is counted and itemized, so that every counter change reconciles with the control; and that the removed tail of `v2-trunc99` cost nothing. It does not show: damage in the B-tree pages (the three ranges mostly fall in data blocks); more than one damage pattern (one seed); an ANSI, an encrypted or a non-Latin file; a file larger than 24 MB; exit 3 on real data (the unit tests and a Linux run of a directory with an unreadable `.msg` show it; the tester's control itself contains one failed attachment, so the flag is expected to give exit 3 on it).
+
+**Open after this section.** A seeded sweep (`-Seed`, `-Count`) of mid-file damage and the `--fail-on-loss` check on the tester, both added to `tools/damaged-pst-run.ps1` and not yet run; the plan's other open items are unchanged.

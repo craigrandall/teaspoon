@@ -1,27 +1,44 @@
 <#
 .SYNOPSIS
   Damaged-PST run: builds damaged COPIES of a small PST and runs tsp on each
-  (inventory, --dry-run, export). Never modifies the source file.
+  (inventory, --dry-run, export, export with --fail-on-loss), then optionally
+  sweeps many seeded mid-file corruptions. Never modifies the source file.
 
 .DESCRIPTION
-  Variants (all deterministic, fixed seed):
+  Variants (all deterministic):
     v0-control    unmodified copy (proves the harness itself works)
     v1-trunc50    first 50% of the bytes
     v2-trunc99    first 99% of the bytes
-    v3-midcorrupt 4096 pseudo-random bytes overwritten at 25%, 50% and 75%
+    v3-midcorrupt 4096 pseudo-random bytes overwritten at 25%, 50% and 75% (seed -Seed, default 42)
     v4-hdrcorrupt first 16 bytes zeroed
 
-  Per variant and mode it records: exit status and class, seconds, stdout and
-  stderr line counts, whether any output mentions a path or file name (a leak;
-  the text itself is never printed), whether a panic was reported, and what is
-  left in the output directory. Output is counts only.
+  Modes per variant: inventory, dryrun, export, exportfail (export plus --fail-on-loss).
+
+  Per run it records: exit status and class (ok, error = 1, refused = 2, loss = 3,
+  PANIC = 101, CRASH, TIMEOUT), seconds, stdout and stderr line counts, whether any
+  output mentions a path or file name (a leak; the text is never printed), whether a
+  panic was reported, and what is left in the output directory. Counts only.
+
+  The --fail-on-loss check is consistency, not a fixture fact: if the plain export exits
+  non-zero, exportfail must exit the same; if it exits 0 and printed warning lines on
+  standard error, exportfail must exit 3 and have written the archive; if it exits 0
+  with no stderr output, exportfail must exit 0.
+
+  Sweep: with -Count N, N more mid-file corruptions are built with seeds Seed+1 .. Seed+N and
+  run in inventory, dryrun and export. Only the distribution of exit classes is printed; a
+  seed whose runs show PANIC, CRASH, TIMEOUT, other, a leak, panic text or a dry-run file is
+  kept (its input copy, output and logs) for investigation, and every other seed is deleted
+  as it goes, so disk use stays at one variant.
 
 .EXAMPLE
   cargo build --release
   .\tools\damaged-pst-run.ps1 -Source <path to the small PST>
 
 .EXAMPLE
-  .\tools\damaged-pst-run.ps1 -Source <path> -Protected    # password-protected PST
+  .\tools\damaged-pst-run.ps1 -Source <path> -Count 50          # plus a 50-seed sweep
+
+.EXAMPLE
+  .\tools\damaged-pst-run.ps1 -Source <path> -Protected         # password-protected PST
 #>
 [CmdletBinding()]
 param(
@@ -29,6 +46,8 @@ param(
     [string]$Tsp = '.\target\release\tsp.exe',
     [string]$WorkDir = 'C:\tmp\tsp-damaged',
     [int]$TimeoutSec = 120,
+    [int]$Seed = 42,
+    [int]$Count = 0,
     [switch]$Protected
 )
 
@@ -38,6 +57,7 @@ Set-StrictMode -Version Latest
 # ---- preflight ---------------------------------------------------------
 if (-not (Test-Path -LiteralPath $Source -PathType Leaf)) { throw 'Source file not found.' }
 if (-not (Test-Path -LiteralPath $Tsp -PathType Leaf)) { throw 'tsp executable not found; run: cargo build --release' }
+if ($Count -lt 0) { throw '-Count must not be negative.' }
 $srcItem = Get-Item -LiteralPath $Source
 if ($srcItem.Length -gt 256MB) { throw 'Source is over 256 MB; use a small fixture (the script loads it into memory).' }
 if ($srcItem.Length -lt 16384) { throw 'Source is under 16 KB; too small for meaningful damage.' }
@@ -64,15 +84,19 @@ function Get-Prefix([byte[]]$b, [int]$len) {
     , $t
 }
 
-$mid = $bytes.Clone()
-$rng = [Random]::new(42)
-foreach ($pct in 25, 50, 75) {
-    $off = [int][Math]::Floor($n * $pct / 100)
-    $len = [Math]::Min(4096, $n - $off)
-    $buf = New-Object byte[] $len
-    $rng.NextBytes($buf)
-    [Array]::Copy($buf, 0, $mid, $off, $len)
+function New-MidCorrupt([byte[]]$b, [int]$seed) {
+    $c = $b.Clone()
+    $rng = [Random]::new($seed)
+    foreach ($pct in 25, 50, 75) {
+        $off = [int][Math]::Floor($b.Length * $pct / 100)
+        $len = [Math]::Min(4096, $b.Length - $off)
+        $buf = New-Object byte[] $len
+        $rng.NextBytes($buf)
+        [Array]::Copy($buf, 0, $c, $off, $len)
+    }
+    , $c
 }
+
 $hdr = $bytes.Clone()
 for ($i = 0; $i -lt 16; $i++) { $hdr[$i] = 0 }
 
@@ -80,7 +104,7 @@ $variants = [ordered]@{
     'v0-control'    = $bytes
     'v1-trunc50'    = (Get-Prefix $bytes ([int][Math]::Floor($n * 0.50)))
     'v2-trunc99'    = (Get-Prefix $bytes ([int][Math]::Floor($n * 0.99)))
-    'v3-midcorrupt' = $mid
+    'v3-midcorrupt' = (New-MidCorrupt $bytes $Seed)
     'v4-hdrcorrupt' = $hdr
 }
 
@@ -90,7 +114,7 @@ foreach ($name in $variants.Keys) {
     [IO.File]::WriteAllBytes($p, $variants[$name])
     $inputs += [pscustomobject]@{ Variant = $name; Path = $p; Bytes = (Get-Item -LiteralPath $p).Length; Sha256 = (Get-Sha $p) }
 }
-"Inputs (size and SHA-256 recorded before any run):"
+"Inputs (size and SHA-256 recorded before any run; mid-file seed $Seed):"
 $inputs | Select-Object Variant, Bytes, Sha256 | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
 
 # ---- run helper --------------------------------------------------------
@@ -105,20 +129,24 @@ function Test-Leak([string[]]$files, [string[]]$tokens) {
     return $false
 }
 
+function Get-OutDir([string]$mode, [string]$variant) {
+    switch ($mode) {
+        'dryrun'     { return Join-Path (Join-Path $WorkDir 'out-dry') $variant }
+        'export'     { return Join-Path (Join-Path $WorkDir 'out-exp') $variant }
+        'exportfail' { return Join-Path (Join-Path $WorkDir 'out-fol') $variant }
+        default      { return $null }
+    }
+}
+
 function Invoke-Case($case, [string]$mode) {
     $label = "$($case.Variant).$mode"
     $so = Join-Path $logDir "$label.out.txt"
     $se = Join-Path $logDir "$label.err.txt"
-    $outDir = $null
+    $outDir = Get-OutDir $mode $case.Variant
     $arg = '"{0}"' -f $case.Path
-    if ($mode -eq 'dryrun') {
-        $outDir = Join-Path $WorkDir "out-dry\$($case.Variant)"
-        $arg += ' --out "{0}" --dry-run' -f $outDir
-    }
-    elseif ($mode -eq 'export') {
-        $outDir = Join-Path $WorkDir "out-exp\$($case.Variant)"
-        $arg += ' --out "{0}"' -f $outDir
-    }
+    if ($mode -eq 'dryrun') { $arg += ' --out "{0}" --dry-run' -f $outDir }
+    elseif ($mode -eq 'export') { $arg += ' --out "{0}"' -f $outDir }
+    elseif ($mode -eq 'exportfail') { $arg += ' --out "{0}" --fail-on-loss' -f $outDir }
 
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $p = Start-Process -FilePath $Tsp -ArgumentList $arg -NoNewWindow -PassThru `
@@ -133,6 +161,7 @@ function Invoke-Case($case, [string]$mode) {
     elseif ($code -eq 0) { $class = 'ok' }
     elseif ($code -eq 1) { $class = 'error' }
     elseif ($code -eq 2) { $class = 'refused' }
+    elseif ($code -eq 3) { $class = 'loss' }
     elseif ($code -eq 101) { $class = 'PANIC' }
     elseif ($code -lt 0 -or $code -gt 255) { $class = 'CRASH' }
     else { $class = 'other' }
@@ -167,14 +196,41 @@ function Invoke-Case($case, [string]$mode) {
     }
 }
 
+function Test-Problem($r) {
+    $r.Class -in 'PANIC', 'CRASH', 'TIMEOUT', 'other' -or $r.Leak -or $r.Panic -or ($r.Mode -eq 'dryrun' -and $r.OutFiles -gt 0)
+}
+
 # ---- run everything ----------------------------------------------------
+$sweepRows = New-Object System.Collections.Generic.List[object]
+$kept = New-Object System.Collections.Generic.List[string]
 try {
     if ($Protected) {
         $s = Read-Host -AsSecureString "crkb password"
         $env:TSP_PST_PASSWORD = [Net.NetworkCredential]::new('', $s).Password
     }
     $rows = foreach ($item in $inputs) {
-        foreach ($mode in 'inventory', 'dryrun', 'export') { Invoke-Case $item $mode }
+        foreach ($mode in 'inventory', 'dryrun', 'export', 'exportfail') { Invoke-Case $item $mode }
+    }
+
+    for ($i = 1; $i -le $Count; $i++) {
+        $sd = $Seed + $i
+        $name = "sweep-$sd"
+        $path = Join-Path $inDir "$name.pst"
+        [IO.File]::WriteAllBytes($path, (New-MidCorrupt $bytes $sd))
+        $case = [pscustomobject]@{ Variant = $name; Path = $path; Bytes = $n; Sha256 = '' }
+        $mine = @(foreach ($mode in 'inventory', 'dryrun', 'export') { Invoke-Case $case $mode })
+        foreach ($m in $mine) { $sweepRows.Add($m) }
+        if (@($mine | Where-Object { Test-Problem $_ }).Count -gt 0) {
+            $kept.Add($name)
+        }
+        else {
+            Remove-Item -LiteralPath $path -Force
+            foreach ($d in 'out-dry', 'out-exp') {
+                $o = Join-Path (Join-Path $WorkDir $d) $name
+                if (Test-Path -LiteralPath $o) { Remove-Item -LiteralPath $o -Recurse -Force }
+            }
+            Get-ChildItem -LiteralPath $logDir -Filter "$name.*" | Remove-Item -Force
+        }
     }
 }
 finally {
@@ -189,18 +245,44 @@ $csv = Join-Path $WorkDir 'results.csv'
 if ($PSVersionTable.PSVersion.Major -lt 6) { $rows | Export-Csv -LiteralPath $csv -NoTypeInformation }
 else { $rows | Export-Csv -LiteralPath $csv }
 
+if ($Count -gt 0) {
+    "Sweep: $Count seeds ($($Seed + 1) to $($Seed + $Count)), $($sweepRows.Count) runs. Exit classes by mode:"
+    $sweepRows | Group-Object Mode, Class | Sort-Object Name | ForEach-Object { [pscustomobject]@{ ModeAndClass = $_.Name; Runs = $_.Count } } |
+        Format-Table -AutoSize | Out-String -Width 120 | Write-Host
+    "Longest run in the sweep: $(($sweepRows | Measure-Object -Property Secs -Maximum).Maximum) s. Seeds kept for investigation: $($kept.Count)"
+    if ($kept.Count -gt 0) { "  " + ($kept -join ', ') }
+    $scsv = Join-Path $WorkDir 'sweep.csv'
+    if ($PSVersionTable.PSVersion.Major -lt 6) { $sweepRows | Export-Csv -LiteralPath $scsv -NoTypeInformation }
+    else { $sweepRows | Export-Csv -LiteralPath $scsv }
+}
+
 # ---- findings ----------------------------------------------------------
 $findings = New-Object System.Collections.Generic.List[string]
 foreach ($r in $rows) {
     $id = "$($r.Variant)/$($r.Mode)"
     if ($r.Class -in 'PANIC', 'CRASH', 'TIMEOUT') { $findings.Add("$id : $($r.Class) (exit $($r.Exit))") }
+    if ($r.Class -eq 'other') { $findings.Add("$id : unexpected exit status $($r.Exit)") }
     if ($r.Panic) { $findings.Add("$id : panic text in output") }
     if ($r.Leak) { $findings.Add("$id : output mentions a path or file name") }
     if ($r.Mode -eq 'dryrun' -and $r.OutFiles -gt 0) { $findings.Add("$id : dry run wrote $($r.OutFiles) file(s)") }
-    if ($r.Mode -eq 'export' -and $r.Exit -ne 0 -and ($r.OutFiles -gt 0 -or $r.TmpLeft)) {
+    if (($r.Mode -in 'export', 'exportfail') -and ($r.Exit -notin 0, 3) -and ($r.OutFiles -gt 0 -or $r.TmpLeft)) {
         $findings.Add("$id : leftover after a failed export (files=$($r.OutFiles), tmp=$($r.TmpLeft)); review")
     }
-    if ($r.Variant -eq 'v0-control' -and $r.Exit -ne 0) { $findings.Add("$id : CONTROL FAILED; the other results are not valid") }
+    if ($r.Variant -eq 'v0-control' -and $r.Exit -ne 0 -and $r.Mode -ne 'exportfail') { $findings.Add("$id : CONTROL FAILED; the other results are not valid") }
+}
+foreach ($item in $inputs) {
+    $plain = @($rows | Where-Object { $_.Variant -eq $item.Variant -and $_.Mode -eq 'export' })[0]
+    $strict = @($rows | Where-Object { $_.Variant -eq $item.Variant -and $_.Mode -eq 'exportfail' })[0]
+    if ($plain.Exit -ne 0) { $expected = $plain.Exit }
+    elseif ($plain.ErrLines -gt 0) { $expected = 3 }
+    else { $expected = 0 }
+    if ($strict.Exit -ne $expected) {
+        $findings.Add("$($item.Variant)/exportfail : exit $($strict.Exit), expected $expected (plain export exit $($plain.Exit), $($plain.ErrLines) stderr line(s))")
+    }
+    if ($strict.Exit -eq 3 -and $strict.OutFiles -eq 0) { $findings.Add("$($item.Variant)/exportfail : exit 3 but no archive was written") }
+}
+foreach ($r in $sweepRows) {
+    if (Test-Problem $r) { $findings.Add("$($r.Variant)/$($r.Mode) : sweep problem (class $($r.Class), leak $($r.Leak), panic text $($r.Panic))") }
 }
 
 $srcShaAfter = Get-Sha $Source
@@ -208,5 +290,5 @@ if ($srcShaAfter -ne $srcShaBefore) { $findings.Add('SOURCE FILE CHANGED during 
 "Source SHA-256 unchanged: $($srcShaAfter -eq $srcShaBefore)"
 "Findings: $($findings.Count)"
 $findings | ForEach-Object { "  $_" }
-"Details: results.csv and per-run stdout/stderr logs under the work directory (logs may hold names or paths if a leak was flagged; do not paste them)."
+"Details: results.csv (and sweep.csv) and per-run stdout/stderr logs under the work directory (logs may hold names or paths if a leak was flagged; do not paste them)."
 if ($findings.Count -gt 0) { exit 1 } else { exit 0 }

@@ -1,6 +1,11 @@
 # M4 plan history (what changed, v2 to v4.35)
 
-*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, and v4.38. The newest entry stays in the plan.*
+*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, and v4.39. The newest entry stays in the plan.*
+
+## What changed from v4.37
+
+1. **M4g-2 is released (`v0.1.48`, 2026-12-13), which completes M4g.** `content_sha256` and the duplicate counts, `schema_version` `1.0`, the newer-schema refusal, every closed list in `src/vocab.rs`, and a golden file per file kind. Evidence: the `v0.1.48` section of [`m4-results.md`](../verification/m4-results.md).
+2. **Still open.** Decisions 19 and 21; an ANSI refusal fixture; the BSD-3-Clause notice for a distributed binary; the temporary spike module.
 
 ## What changed from v4.36
 
