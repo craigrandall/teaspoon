@@ -1,6 +1,12 @@
 # M4 plan history (what changed, v2 to v4.35)
 
-*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, and v4.39. The newest entry stays in the plan.*
+*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, and v4.40. The newest entry stays in the plan.*
+
+## What changed from v4.38
+
+1. **`v0.1.48.1` (2026-12-15) closes decision 21.** Documents and tools only; the binary and the archive format are unchanged. Classic Outlook agrees with the `crkb.pst` export on every count it can read (decision list above).
+2. **`v0.1.49` (2026-12-16) is the damaged-input release.** The damaged-PST harness found no panic, hang or leak on a truncated, a mid-file corrupted and a header-corrupted copy of the tester, and found three things to change, all approved (decision 23): the opt-in `--fail-on-loss` (exit 3, widened on 2026-12-16 to input not exported and to folder shortfalls), the failed-attachment warning, and the truncated-input line. The tree hash was shown to depend on the source file's name, size and SHA-256; this is now documented in `docs/export.md` and in the `src/archive.rs` header. Evidence: `m4-results.md`, "Damaged PST input".
+3. **Still open.** Decision 19; an ANSI refusal fixture; the BSD-3-Clause notice for a distributed binary; the temporary spike module, which is to go before M4j; a seeded sweep of mid-file damage and `--fail-on-loss` run on real data (both are in the extended harness and not yet run).
 
 ## What changed from v4.37
 

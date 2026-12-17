@@ -26,7 +26,7 @@ What is not exported, what is not shown, and what is not built, at tag `v0.1.49`
 
 ## Export and memory
 
-- The export replaces files one at a time, not all-or-nothing: an interrupted run leaves the root `folder.json` with `export_state` `in_progress`.
+- The export replaces files one at a time, not all-or-nothing: an interrupted or failed run leaves the root `folder.json` with `export_state` `in_progress`. To recover, remove the cause and run the same export again with `--overwrite`; do not use the archive before `export_state` is `finished`. A full disk has not been tried.
 - The export holds one message plus a small manifest (about 100 to 150 bytes per file) in memory, not the archive. A whole message's content is still read into memory while it is rendered; attachment bytes are not (they are copied in chunks, one at a time). The manifest is not spilled to disk. Not tried: millions of files in a manifest, tens of thousands of files in the one flat staging directory (1,201 were), thousands of attachments in one archive, and an attachment of gigabyte size (the largest streamed was 200 MB).
 - A repeat export writes every unchanged file to staging before finding it identical (it deletes them again; the shortcut, option E, is not built). This matters more as attachments dominate the archive's bytes. The 300-message synthetic run took about 3.0 s per message against about 1.9 s at 20 and 50 messages; the cause was not measured (disk and antivirus load are the likely reason).
 - The length check against a container's declared length should never fire with `cfb` (a stream reads to its declared length or fails); it guards other sources. A zero-byte by-value attachment is written as an empty file and shows as `bytes: 0`.

@@ -2690,6 +2690,109 @@ mod tests {
     }
 
     #[test]
+    fn a_commit_that_fails_leaves_the_root_in_progress_and_a_rerun_recovers() {
+        let dir = temp_dir("commitfail");
+        let input = hello(&dir);
+        let out = dir.join("out");
+        export(&input, &out, &opts(false, false));
+        let clean = tree_files(&out);
+        let message = out.join("m").join("Hello World").join("message.md");
+        std::fs::write(&message, b"changed").unwrap();
+
+        // The fault appears after the preflight, while the user is being asked: a directory
+        // takes the file's place, and the rename over it fails on Linux and Windows.
+        let result = run_export(&input, &out, &opts(false, true), &mut |_| {
+            std::fs::remove_file(&message).unwrap();
+            std::fs::create_dir(&message).unwrap();
+            true
+        });
+        assert!(result.is_err());
+        let root = std::fs::read(out.join("m").join("folder.json")).unwrap();
+        let root: serde_json::Value = serde_json::from_slice(&root).unwrap();
+        assert_eq!(root["root"]["export_state"], EXPORT_STATE_IN_PROGRESS);
+
+        // The recovery: remove the cause and run the same export again with consent.
+        std::fs::remove_dir(&message).unwrap();
+        assert_eq!(
+            export(&input, &out, &opts(true, false)),
+            ExportStatus::Completed
+        );
+        assert_eq!(tree_files(&out), clean);
+        assert!(!out.join(STAGING_DIR).exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_output_path_that_is_a_file_is_refused_and_left_alone() {
+        let dir = temp_dir("outisfile");
+        let input = hello(&dir);
+        let out = dir.join("out");
+        std::fs::write(&out, b"mine").unwrap();
+        let result = run_export(&input, &out, &opts(true, false), &mut never_asked);
+        assert!(!matches!(result, Ok(ExportStatus::Completed)));
+        assert_eq!(std::fs::read(&out).unwrap(), b"mine");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn generated_files_use_lf_and_carry_no_byte_order_mark() {
+        let dir = temp_dir("lfbom");
+        let input = dir.join("in");
+        std::fs::create_dir_all(&input).unwrap();
+        write_msg(
+            &input.join("a.msg"),
+            "One",
+            Some("first\r\nsecond\r\n"),
+            true,
+        );
+        let out = dir.join("out");
+        export(&input, &out, &opts(false, false));
+        let mut checked = 0;
+        for (path, bytes) in tree_files(&out) {
+            let name = path.rsplit('/').next().unwrap_or_default();
+            // The `body.*` files keep the source's bytes; these three are written by `tsp`.
+            if matches!(name, "message.md" | "metadata.json" | "folder.json") {
+                assert!(!bytes.contains(&b'\r'), "CR in {path}");
+                assert!(!bytes.starts_with(&[0xEF, 0xBB, 0xBF]), "BOM in {path}");
+                checked += 1;
+            }
+        }
+        assert!(checked >= 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_order_in_which_input_files_were_created_does_not_change_the_tree() {
+        let dir = temp_dir("inputorder");
+        let subjects = [("a.msg", "Same"), ("b.msg", "Same"), ("c.msg", "Other")];
+        let mut trees = Vec::new();
+        for (run, reversed) in [("1", false), ("2", true)] {
+            let input = dir.join(run).join("in");
+            std::fs::create_dir_all(&input).unwrap();
+            let mut files = subjects.to_vec();
+            if reversed {
+                files.reverse();
+            }
+            for (file, subject) in files {
+                write_msg(&input.join(file), subject, Some("Hello"), false);
+            }
+            let out = dir.join(run).join("out");
+            export(&input, &out, &opts(false, false));
+            trees.push(tree_files(&out));
+        }
+        // `.msg` containers record creation times, so the source hashes in the metadata may
+        // differ; the set of paths and every `message.md` may not.
+        let paths = |t: &BTreeMap<String, Vec<u8>>| t.keys().cloned().collect::<Vec<_>>();
+        assert_eq!(paths(&trees[0]), paths(&trees[1]));
+        for (path, bytes) in &trees[0] {
+            if path.ends_with("message.md") {
+                assert_eq!(Some(bytes), trees[1].get(path), "{path}");
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn a_leftover_staged_file_from_an_interrupted_run_is_cleaned_up() {
         let dir = temp_dir("leftover");
         let input = hello(&dir);
