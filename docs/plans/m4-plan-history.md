@@ -1,6 +1,14 @@
 # M4 plan history (what changed, v2 to v4.35)
 
-*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, and v4.41. The newest entry stays in the plan.*
+*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, v4.41, and v4.42. The newest entry stays in the plan.*
+
+## What changed from v4.40
+
+1. **The owner took all three open M4h choices as recommended** (2026-12-16): no file modification times in M4, no FAT32 directory warning, and `--long-paths` with `--max-relative-path` deferred past M4.
+2. **The attachment spike is removed** (`--spike-attachments` and its two file flags), with the code only it used. `pst_attachments.rs` stays.
+3. **The sweep is narrower than v4.39 said.** Its seeds change the bytes written, not where: one damage location set with 50 fills.
+4. **Still open in M4h.** The final-build runs on Windows, taken with M4j, which re-runs all earlier gates.
+5. **Still open otherwise.** Decision 19; an ANSI refusal fixture; the BSD-3-Clause notice for a distributed binary; a sweep that varies the damage offsets (not decided).
 
 ## What changed from v4.39
 

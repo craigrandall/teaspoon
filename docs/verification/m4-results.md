@@ -1581,4 +1581,4 @@ In all 15 runs: no panic, crash or timeout (each run took about one second or le
 
 It shows that on this fixture a truncated, a partly overwritten and a header-corrupted copy are each refused or exported without a panic, a hang or a leak; that loss from block damage is counted and itemized, so that every counter change reconciles with the control; and that the removed tail of `v2-trunc99` cost nothing. It does not show: damage in the B-tree pages (the three ranges mostly fall in data blocks); damage anywhere but those three ranges and the two truncation points and header; an ANSI, an encrypted or a non-Latin file; a file larger than 24 MB.
 
-**Open after this section.** Nothing from the harness; the plan lists what remains of M4h.
+**Open after this section.** A sweep that varies the damage offsets and counts failed messages and attachments per export: the harness now does it (plan v4.42), and it has not yet been run on the tester.

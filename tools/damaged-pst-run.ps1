@@ -9,7 +9,8 @@
     v0-control    unmodified copy (proves the harness itself works)
     v1-trunc50    first 50% of the bytes
     v2-trunc99    first 99% of the bytes
-    v3-midcorrupt 4096 pseudo-random bytes overwritten at 25%, 50% and 75% (seed -Seed, default 42)
+    v3-midcorrupt 4096 pseudo-random bytes overwritten at 25%, 50% and 75% (seed -Seed, default 42;
+                  the offsets are fixed, so the recorded hash stays reproducible)
     v4-hdrcorrupt first 16 bytes zeroed
 
   Modes per variant: inventory, dryrun, export, exportfail (export plus --fail-on-loss).
@@ -24,8 +25,12 @@
   standard error, exportfail must exit 3 and have written the archive; if it exits 0
   with no stderr output, exportfail must exit 0.
 
-  Sweep: with -Count N, N more mid-file corruptions are built with seeds Seed+1 .. Seed+N and
-  run in inventory, dryrun and export. Only the distribution of exit classes is printed; a
+  Sweep: with -Count N, N more corruptions are built with seeds Seed+1 .. Seed+N and run in
+  inventory, dryrun and export. For each seed the random generator picks three offsets
+  anywhere in the file (so, unlike v3, a seed can hit the header or the page structures) and
+  then the bytes written there; each offset set is recorded in sweep.csv. The summary prints
+  the distribution of exit classes and of failed messages and failed attachments in the
+  exports, next to the control's counts, and how many exports lost more than the control. A
   seed whose runs show PANIC, CRASH, TIMEOUT, other, a leak, panic text or a dry-run file is
   kept (its input copy, output and logs) for investigation, and every other seed is deleted
   as it goes, so disk use stays at one variant.
@@ -84,17 +89,23 @@ function Get-Prefix([byte[]]$b, [int]$len) {
     , $t
 }
 
-function New-MidCorrupt([byte[]]$b, [int]$seed) {
+# Fixed offsets (25%, 50%, 75%) by default; with -Random the seed also picks the three offsets.
+function New-MidCorrupt([byte[]]$b, [int]$seed, [switch]$Random) {
     $c = $b.Clone()
     $rng = [Random]::new($seed)
-    foreach ($pct in 25, 50, 75) {
-        $off = [int][Math]::Floor($b.Length * $pct / 100)
+    if ($Random) {
+        $offsets = @(1..3 | ForEach-Object { $rng.Next(0, $b.Length - 4096 + 1) })
+    }
+    else {
+        $offsets = @(25, 50, 75 | ForEach-Object { [int][Math]::Floor($b.Length * $_ / 100) })
+    }
+    foreach ($off in $offsets) {
         $len = [Math]::Min(4096, $b.Length - $off)
         $buf = New-Object byte[] $len
         $rng.NextBytes($buf)
         [Array]::Copy($buf, 0, $c, $off, $len)
     }
-    , $c
+    [pscustomobject]@{ Bytes = $c; Offsets = ($offsets -join ';') }
 }
 
 $hdr = $bytes.Clone()
@@ -104,7 +115,7 @@ $variants = [ordered]@{
     'v0-control'    = $bytes
     'v1-trunc50'    = (Get-Prefix $bytes ([int][Math]::Floor($n * 0.50)))
     'v2-trunc99'    = (Get-Prefix $bytes ([int][Math]::Floor($n * 0.99)))
-    'v3-midcorrupt' = (New-MidCorrupt $bytes $Seed)
+    'v3-midcorrupt' = (New-MidCorrupt $bytes $Seed).Bytes
     'v4-hdrcorrupt' = $hdr
 }
 
@@ -112,7 +123,7 @@ $inputs = @()
 foreach ($name in $variants.Keys) {
     $p = Join-Path $inDir "$name.pst"
     [IO.File]::WriteAllBytes($p, $variants[$name])
-    $inputs += [pscustomobject]@{ Variant = $name; Path = $p; Bytes = (Get-Item -LiteralPath $p).Length; Sha256 = (Get-Sha $p) }
+    $inputs += [pscustomobject]@{ Variant = $name; Path = $p; Bytes = (Get-Item -LiteralPath $p).Length; Sha256 = (Get-Sha $p); Offsets = '' }
 }
 "Inputs (size and SHA-256 recorded before any run; mid-file seed $Seed):"
 $inputs | Select-Object Variant, Bytes, Sha256 | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
@@ -127,6 +138,12 @@ function Test-Leak([string[]]$files, [string[]]$tokens) {
         }
     }
     return $false
+}
+
+# The value of one `key=NUMBER` line in a stdout log, or $null when the line is absent.
+function Get-Count([string]$file, [string]$key) {
+    $m = [regex]::Match([IO.File]::ReadAllText($file), "(?m)^$key=(\d+)\s*$")
+    if ($m.Success) { [int]$m.Groups[1].Value } else { $null }
 }
 
 function Get-OutDir([string]$mode, [string]$variant) {
@@ -154,7 +171,7 @@ function Invoke-Case($case, [string]$mode) {
     $null = $p.Handle
     $timedOut = -not $p.WaitForExit($TimeoutSec * 1000)
     if ($timedOut) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; $code = -999 }
-    else { $code = $p.ExitCode }
+    else { $p.WaitForExit(); $code = $p.ExitCode }   # the no-argument call also waits for the redirected output to be flushed
     $sw.Stop()
 
     if ($timedOut) { $class = 'TIMEOUT' }
@@ -182,6 +199,7 @@ function Invoke-Case($case, [string]$mode) {
 
     [pscustomobject]@{
         Variant  = $case.Variant
+        Offsets  = $case.Offsets
         Mode     = $mode
         Exit     = $code
         Class    = $class
@@ -193,6 +211,8 @@ function Invoke-Case($case, [string]$mode) {
         OutDir   = $exists
         OutFiles = $files
         TmpLeft  = $tmp
+        MsgsFailed = $(if ($mode -in 'export', 'exportfail') { Get-Count $so 'export_messages_failed' })
+        AttsFailed = $(if ($mode -in 'export', 'exportfail') { Get-Count $so 'export_attachments_failed' })
     }
 }
 
@@ -216,8 +236,9 @@ try {
         $sd = $Seed + $i
         $name = "sweep-$sd"
         $path = Join-Path $inDir "$name.pst"
-        [IO.File]::WriteAllBytes($path, (New-MidCorrupt $bytes $sd))
-        $case = [pscustomobject]@{ Variant = $name; Path = $path; Bytes = $n; Sha256 = '' }
+        $dmg = New-MidCorrupt $bytes $sd -Random
+        [IO.File]::WriteAllBytes($path, $dmg.Bytes)
+        $case = [pscustomobject]@{ Variant = $name; Path = $path; Bytes = $n; Sha256 = ''; Offsets = $dmg.Offsets }
         $mine = @(foreach ($mode in 'inventory', 'dryrun', 'export') { Invoke-Case $case $mode })
         foreach ($m in $mine) { $sweepRows.Add($m) }
         if (@($mine | Where-Object { Test-Problem $_ }).Count -gt 0) {
@@ -240,7 +261,7 @@ finally {
 "Results (counts only), part 1 of 2:"
 $rows | Format-Table Variant, Mode, Exit, Class, Secs, OutLines, ErrLines, Leak -AutoSize | Out-String -Width 220 | Write-Host
 "Results (counts only), part 2 of 2:"
-$rows | Format-Table Variant, Mode, Panic, OutDir, OutFiles, TmpLeft -AutoSize | Out-String -Width 220 | Write-Host
+$rows | Format-Table Variant, Mode, Panic, OutDir, OutFiles, TmpLeft, MsgsFailed, AttsFailed -AutoSize | Out-String -Width 220 | Write-Host
 $csv = Join-Path $WorkDir 'results.csv'
 if ($PSVersionTable.PSVersion.Major -lt 6) { $rows | Export-Csv -LiteralPath $csv -NoTypeInformation }
 else { $rows | Export-Csv -LiteralPath $csv }
@@ -249,6 +270,19 @@ if ($Count -gt 0) {
     "Sweep: $Count seeds ($($Seed + 1) to $($Seed + $Count)), $($sweepRows.Count) runs. Exit classes by mode:"
     $sweepRows | Group-Object Mode, Class | Sort-Object Name | ForEach-Object { [pscustomobject]@{ ModeAndClass = $_.Name; Runs = $_.Count } } |
         Format-Table -AutoSize | Out-String -Width 120 | Write-Host
+    $ctl = @($rows | Where-Object { $_.Variant -eq 'v0-control' -and $_.Mode -eq 'export' })[0]
+    $sx = @($sweepRows | Where-Object { $_.Mode -eq 'export' })
+    $ran = @($sx | Where-Object { $null -ne $_.MsgsFailed })
+    $more = @($ran | Where-Object { $_.MsgsFailed -gt $ctl.MsgsFailed -or $_.AttsFailed -gt $ctl.AttsFailed })
+    "Sweep exports: $($ran.Count) reached the export summary, $($sx.Count - $ran.Count) did not (refused or failed before it)."
+    "Control (unmodified copy): $($ctl.MsgsFailed) failed message(s), $($ctl.AttsFailed) failed attachment(s). Sweep exports with more failed messages or attachments than the control: $($more.Count) of $($ran.Count)."
+    if ($ran.Count -gt 0) {
+        "Failed messages and attachments per sweep export:"
+        $ran | Group-Object MsgsFailed, AttsFailed | Sort-Object Name | ForEach-Object {
+            [pscustomobject]@{ 'MsgsFailed, AttsFailed' = $_.Name; Exports = $_.Count } } |
+            Format-Table -AutoSize | Out-String -Width 120 | Write-Host
+    }
+    "Distinct damage offset sets: $(@($sweepRows | Select-Object -ExpandProperty Offsets -Unique).Count) of $Count seeds."
     "Longest run in the sweep: $(($sweepRows | Measure-Object -Property Secs -Maximum).Maximum) s. Seeds kept for investigation: $($kept.Count)"
     if ($kept.Count -gt 0) { "  " + ($kept -join ', ') }
     $scsv = Join-Path $WorkDir 'sweep.csv'
