@@ -3,8 +3,7 @@
 //! `outlook-pst` 1.2.0's dyn `Store` and `Message` API cannot reach an attachment. The concrete
 //! Unicode types can: `UnicodeMessage::read`, then `UnicodeAttachment::read` with the node ID
 //! taken from the attachment-table row ID, then `data()`. Everything that touches that route,
-//! and the table plumbing around it, lives here so that the spike and the later exporter share
-//! one reading path.
+//! and the table plumbing around it, lives here apart from the exporter that uses it.
 //!
 //! Unicode PSTs only. An ANSI store needs a parallel path (`AnsiAttachment`) and has no fixture.
 //! Nothing here prints; error labels carry a variant name and never a payload, so they are safe
@@ -17,19 +16,13 @@ use std::rc::Rc;
 use anyhow::Result;
 use outlook_pst::ltp::table_context::TableContext;
 use outlook_pst::messaging::attachment::UnicodeAttachment;
-use outlook_pst::messaging::folder::Folder as PstFolder;
 use outlook_pst::messaging::message::{Message as PstMessage, UnicodeMessage};
 use outlook_pst::ndb::node_id::NodeId;
 use outlook_pst::{AnsiPstFile, UnicodePstFile};
 
 use crate::pst::{column_index, read_i32_at};
 use crate::pst_text::{TextReader, read_text_at};
-use crate::shared::{
-    ATTACH_METHOD_BY_REFERENCE, ATTACH_METHOD_BY_REFERENCE_ONLY,
-    ATTACH_METHOD_BY_REFERENCE_RESOLVE, ATTACH_METHOD_BY_VALUE, ATTACH_METHOD_EMBEDDED_MESSAGE,
-    ATTACH_METHOD_NONE, ATTACH_METHOD_OLE, PROP_ATTACH_CONTENT_ID, PROP_ATTACH_METHOD,
-    PROP_ATTACH_SIZE, contained, run_contained,
-};
+use crate::shared::{PROP_ATTACH_CONTENT_ID, PROP_ATTACH_METHOD, contained, run_contained};
 
 /// One row of a message's attachment table, as far as it could be read.
 pub(crate) struct AttachmentRow {
@@ -37,11 +30,6 @@ pub(crate) struct AttachmentRow {
     pub(crate) node: NodeId,
     /// `PidTagAttachMethod` from the row, when present and a 32-bit integer.
     pub(crate) method: Option<i32>,
-    /// `PidTagAttachSize` from the row, when present and a 32-bit integer.
-    pub(crate) size: Option<i32>,
-    /// True when the row's column values could not be read at all (`method`, `size`, and
-    /// `content_id` are then `None`).
-    pub(crate) columns_unreadable: bool,
     /// `PidTagAttachContentId` from the row, when the table has that column and the value is
     /// not blank.
     pub(crate) content_id: Option<String>,
@@ -59,7 +47,6 @@ pub(crate) fn attachment_rows(
     let table_rc = message.attachment_table()?;
     let table: &dyn TableContext = table_rc.as_ref();
     let context = table.context();
-    let size_idx = column_index(context, PROP_ATTACH_SIZE);
     let method_idx = column_index(context, PROP_ATTACH_METHOD);
     let content_idx = column_index(context, PROP_ATTACH_CONTENT_ID);
 
@@ -72,8 +59,6 @@ pub(crate) fn attachment_rows(
                     Ok(values) => AttachmentRow {
                         node,
                         method: method_idx.and_then(|i| read_i32_at(table, context, &values, i)),
-                        size: size_idx.and_then(|i| read_i32_at(table, context, &values, i)),
-                        columns_unreadable: false,
                         content_id: content_idx
                             .and_then(|i| read_text_at(table, context, &values, i, text))
                             .filter(|id| !id.trim().is_empty()),
@@ -82,8 +67,6 @@ pub(crate) fn attachment_rows(
                     Err(_) => AttachmentRow {
                         node,
                         method: None,
-                        size: None,
-                        columns_unreadable: true,
                         content_id: None,
                         content_id_column: content_idx.is_some(),
                     },
@@ -91,14 +74,6 @@ pub(crate) fn attachment_rows(
             })
             .collect(),
     )
-}
-
-/// The number of attachment-table rows of `message`, or `None` when it has no attachment table.
-/// Used for an embedded message, whose own attachments cannot be opened through this route.
-pub(crate) fn attachment_row_count(message: &dyn PstMessage) -> Option<u64> {
-    let table_rc = message.attachment_table()?;
-    let table: &dyn TableContext = table_rc.as_ref();
-    Some(table.rows_matrix().count() as u64)
 }
 
 /// Opens one attachment of a concrete Unicode message. This reads every property of the
@@ -131,42 +106,6 @@ pub(crate) fn open_unicode_pst(path: &Path) -> Result<UnicodePstFile> {
 /// null (an empty value) or missing. Any other label is a read failure.
 pub(crate) fn is_missing_data_label(label: &str) -> bool {
     label == "InvalidMessageObjectData(Null)" || label == "AttachmentMessageObjectDataNotFound"
-}
-
-/// The node IDs of the messages listed in a folder's contents table, in table order.
-pub(crate) fn message_nodes(folder: &dyn PstFolder) -> Vec<NodeId> {
-    folder
-        .contents_table()
-        .map_or_else(Vec::new, |table| table_row_nodes(table.as_ref()))
-}
-
-/// The node IDs of the subfolders listed in a folder's hierarchy table, in table order.
-pub(crate) fn subfolder_nodes(folder: &dyn PstFolder) -> Vec<NodeId> {
-    folder
-        .hierarchy_table()
-        .map_or_else(Vec::new, |table| table_row_nodes(table.as_ref()))
-}
-
-fn table_row_nodes(table: &dyn TableContext) -> Vec<NodeId> {
-    table
-        .rows_matrix()
-        .map(|row| NodeId::from(u32::from(row.id())))
-        .collect()
-}
-
-/// A fixed, content-free name for an attachment method value.
-pub(crate) fn method_label(method: Option<i32>) -> &'static str {
-    match method {
-        Some(ATTACH_METHOD_NONE) => "none",
-        Some(ATTACH_METHOD_BY_VALUE) => "by_value",
-        Some(ATTACH_METHOD_BY_REFERENCE) => "by_reference",
-        Some(ATTACH_METHOD_BY_REFERENCE_RESOLVE) => "by_reference_resolve",
-        Some(ATTACH_METHOD_BY_REFERENCE_ONLY) => "by_reference_only",
-        Some(ATTACH_METHOD_EMBEDDED_MESSAGE) => "embedded_message",
-        Some(ATTACH_METHOD_OLE) => "ole",
-        Some(_) => "other",
-        None => "unknown",
-    }
 }
 
 /// A content-free label for a read error: the name of the crate's error variant, followed by its
@@ -245,25 +184,6 @@ mod tests {
 
     fn label_of(error: FakeError) -> String {
         error_label(&io::Error::new(io::ErrorKind::InvalidData, error))
-    }
-
-    #[test]
-    fn every_method_value_has_a_fixed_label() {
-        let cases = [
-            (Some(0), "none"),
-            (Some(1), "by_value"),
-            (Some(2), "by_reference"),
-            (Some(3), "by_reference_resolve"),
-            (Some(4), "by_reference_only"),
-            (Some(5), "embedded_message"),
-            (Some(6), "ole"),
-            (Some(7), "other"),
-            (Some(-1), "other"),
-            (None, "unknown"),
-        ];
-        for (method, label) in cases {
-            assert_eq!(method_label(method), label, "method {method:?}");
-        }
     }
 
     #[test]

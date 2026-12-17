@@ -34,8 +34,8 @@ OLE objects and by-reference attachments (recorded as not extracted, with a reas
 
 ## Decided and not built
 
-- The naming ADR's rule L4 steps 4 and 5 (flattening over-budget folder chains; a hash-based last-resort name) and its opt-in `--long-paths` and `--max-relative-path N` are not implemented.
-- The temporary spike modes (`--spike-attachments`, `--spike-hash-file`, `--spike-names-file`) are still in the binary (`src/spike_pst_attachments.rs`) and are not contained.
+- The naming ADR's rule L4 steps 4 and 5 (flattening over-budget folder chains; a hash-based last-resort name) and its opt-in `--long-paths` and `--max-relative-path N` are not implemented and wait until after M4.
+- File modification times are not set to message times, and there is no FAT32 directory-size warning.
 
 ## What the evidence is
 

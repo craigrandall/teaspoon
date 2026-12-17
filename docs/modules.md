@@ -38,7 +38,6 @@
 | `shared.rs` | Shared vocabulary and counters used by the PST diagnostic, the MSG report, and the custom MS-OXMSG parser: the MS-OXRTFEX encapsulated-HTML check, MAPI property constants, and the presence/availability counters. |
 | `source_msg.rs` | Builds the planner's source tree from `.msg` input (M4b-3): subjects, times, attachment names, and embedded messages, read through the custom MS-OXMSG layer. |
 | `source_pst.rs` | Builds the planner's source tree from a PST (M4b-3): folder identity, display names, message subjects and times, and attachment names from each message's attachment table. |
-| `spike_pst_attachments.rs` | Attachment-reach spike (M4i step 0): a temporary, read-only, counts-only mode that answers one question before any PST export code is written. |
 | `stage.rs` | The staging area of the streamed export (M4h-0, option C: stage, then commit). |
 | `tests.rs` | Unit tests (moved unchanged from the former single-file `main.rs`). |
 | `verify.rs` | MSG differential verification (`--verify`): custom extraction versus `msg_parser`, field by field, plus the structural gates. |

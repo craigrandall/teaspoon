@@ -1,6 +1,13 @@
 # M4 plan history (what changed, v2 to v4.35)
 
-*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, and v4.40. The newest entry stays in the plan.*
+*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, and v4.41. The newest entry stays in the plan.*
+
+## What changed from v4.39
+
+1. **The seeded sweep and `--fail-on-loss` are run on the tester** (2026-12-16, 150 sweep runs, 0 problems; `m4-results.md`, "Damaged PST input").
+2. **M4h checks added as tests:** a commit that fails part way and the rerun that recovers it, an output path that is a file, LF without a byte order mark, and input creation order. The recovery step is in `limitations.md`.
+3. **Still open in M4h.** The three choices listed under M4h, and the final-build runs on Windows.
+4. **Still open otherwise.** Decision 19; an ANSI refusal fixture; the BSD-3-Clause notice for a distributed binary; the temporary spike module, which is to go before M4j.
 
 ## What changed from v4.38
 

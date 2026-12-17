@@ -85,35 +85,6 @@ pub(crate) struct Args {
     )]
     pub(crate) verify_attachments: bool,
 
-    /// Attachment-reach spike (M4i step 0; temporary): read every attachment payload of a
-    /// Unicode `.pst` through the concrete `outlook-pst` route, hash it in memory, and print only
-    /// counts (attachments by method and data kind, read errors by method and error variant,
-    /// payload bytes total, largest, and smallest non-empty). Reads real content internally and
-    /// writes nothing to any archive. Read-only. An ANSI PST is refused. The run also reports,
-    /// as counts, how each attachment's name in the attachment table compares with the names
-    /// stored on the attachment object (the attachment-name study).
-    #[arg(
-        long,
-        conflicts_with_all = ["verify", "verify_envelope", "verify_deencap", "dump_deencap", "verify_bodies", "dump_bodies", "verify_attachments", "bakeoff_md", "bakeoff_dump", "recursive", "out", "dry_run", "overwrite", "no_source_hash"]
-    )]
-    pub(crate) spike_attachments: bool,
-
-    /// With `--spike-attachments`, write one line per attachment row (folder, message, and
-    /// attachment ordinals, method, data kind, size, SHA-256; no names) to FILE, so the hashes
-    /// can be compared locally with Outlook's Save As hashes. FILE must not exist, and the PST
-    /// must be 256 MiB or smaller: this is for the small tester PST only.
-    #[arg(long, value_name = "FILE", requires = "spike_attachments")]
-    pub(crate) spike_hash_file: Option<PathBuf>,
-
-    /// With `--spike-attachments`, write one line per attachment row (ordinals, method, the name
-    /// the planner takes from the attachment table, the table's long and short names, and the
-    /// attachment object's long, short, and display names) to FILE, so the names can be compared
-    /// locally with Outlook's. FILE must not exist, and the PST must be 256 MiB or smaller: this
-    /// is for the small tester PST only. Unlike every other output of the spike, this file holds
-    /// names.
-    #[arg(long, value_name = "FILE", requires = "spike_attachments")]
-    pub(crate) spike_names_file: Option<PathBuf>,
-
     /// Run the HTML-to-Markdown bake-off (M4e-0) over the `NNN.custom.html` files in the input
     /// directory (the directory `--dump-deencap` wrote) and a built-in set of synthetic and
     /// adversarial cases, and print only content-free scores. Needs a build with
@@ -333,23 +304,6 @@ mod tests {
             InputKind::Pst => panic!("a directory is not a PST"),
         }
         let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn the_spike_flags_parse_alone_and_conflict_with_the_other_modes() {
-        let parse = |extra: &[&str]| {
-            let mut argv = vec!["tsp", "a.pst"];
-            argv.extend_from_slice(extra);
-            Args::try_parse_from(argv)
-        };
-        assert!(parse(&["--spike-attachments"]).is_ok());
-        assert!(parse(&["--spike-attachments", "--spike-hash-file", "h.tsv"]).is_ok());
-        assert!(parse(&["--spike-hash-file", "h.tsv"]).is_err());
-        assert!(parse(&["--spike-attachments", "--spike-names-file", "n.tsv"]).is_ok());
-        assert!(parse(&["--spike-names-file", "n.tsv"]).is_err());
-        assert!(parse(&["--spike-attachments", "--out", "o"]).is_err());
-        assert!(parse(&["--spike-attachments", "--verify"]).is_err());
-        assert!(parse(&["--spike-attachments", "--recursive"]).is_err());
     }
 
     #[test]

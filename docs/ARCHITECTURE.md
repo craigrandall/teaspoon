@@ -336,11 +336,11 @@ PST file
 - The scheme (reflected CRC-32, polynomial 0xEDB88320, initial value 0, no final XOR, over ASCII bytes) is written in `pst_password.rs` and recorded in `ADRs/pst-password-protection.md`. The MS-PST pages do not state it, so it was found against a real protected PST.
 - Nothing derived from the password, including the stored hash, is printed or put in an error message. The password is read from the environment only.
 - The PST header's block-encoding method is a separate matter and is not reported.
-- The code is verified against one real protected PST (see `docs/verification/m4-results.md`). The PST export (M4i-2, drop A) calls the same function from `PstSource::open`, and so does the attachment spike.
+- The code is verified against one real protected PST (see `docs/verification/m4-results.md`). The PST export (M4i-2, drop A) calls the same function from `PstSource::open`.
 
 ## M4i-1 boundary: the attachment-reach spike (release v0.1.41, run 2026-11-05 and 2026-11-06)
 
-The spike answers one question before any PST export code exists: can attachment bytes be read from a Unicode PST through the public `outlook-pst` API, correctly, and at what memory cost? It is a temporary, read-only, counts-only mode (`--spike-attachments`, `src/spike_pst_attachments.rs`). The reading it does lives in `src/pst_attachments.rs`, which the PST export reuses.
+The spike answers one question before any PST export code exists: can attachment bytes be read from a Unicode PST through the public `outlook-pst` API, correctly, and at what memory cost? It was a temporary, read-only, counts-only mode (`--spike-attachments`), removed after `v0.1.49`; this section records what it established. The reading it did lives in `src/pst_attachments.rs`, which the PST export uses.
 
 ```text
 PST file
@@ -359,8 +359,7 @@ PST file
                 error or no data       counted by method and by the crate's error variant name
 ```
 
-- The crate reads every property of an attachment, the payload included, whatever property filter is passed, and holds a by-value payload about twice while the attachment object lives. The spike drops each attachment after hashing it.
-- Output is counts only. With `--spike-hash-file FILE` it also writes one line per attachment row (ordinals, method, kind, size, SHA-256; no names) to a new file, and refuses to do so for a PST over 256 MiB, so that a list for a large mailbox cannot be made by accident.
+- The crate reads every property of an attachment, the payload included, whatever property filter is passed, and holds a by-value payload about twice while the attachment object lives. The spike dropped each attachment after hashing it.
 - Error labels are the variant name of the crate's error (plus a bare property type or number), never a payload; the by-value arm raises the embedded-message variants, so a label is read beside the method.
 - Verified by the owner's runs: on the tester the by-value payloads of a PNG (seven identical copies) and a JPG equal Outlook's Save As on size and SHA-256, the row ID is the attachment's node (0 method or size disagreements), and the 3 embedded-message and 2 OLE attachments fail with `AttachmentMethodNotFound`; on `crkb.pst` all 7,016 attachments read (5,991,077,209 bytes in 116 s at a 91 MB peak working set under `measure-peak.ps1`). Details and limits: `docs/plans/m4-plan.md`, M4i.
 
@@ -523,7 +522,6 @@ The code lives in `src/`, one module per seam:
 - `pst_text` — PST text (M4i-2): string values read through the verified `PT_STRING8` chain, with counted loss.
 - `pst_export` — the PST side of the export (M4i-2): the open Unicode store, the message opener, the attachment reader, and the identity records; since v0.1.44 the message opener also reads the envelope (`pst_envelope`).
 - `export_source` — the exporter's two source seams (M4i-2): `ExportSources`, `AttachmentReader`, `DataOpen`.
-- `spike_pst_attachments` — `--spike-attachments` (M4i-1), temporary: counts and an optional per-attachment hash file for the tester.
 - `envelope_props` — the envelope's MAPI property identifiers, the three four-property address sets, the To/Cc/Bcc rule, and `is_exchange_without_smtp`, defined once for the `.msg` reader, the PST reader, and `verify_envelope` (v0.1.44).
 - `pst_envelope` — the PST envelope (M4i-4, v0.1.44): `read_envelope` reads the sender, sent-representing identity, times, importance, sensitivity, conversation fields, and transport headers from the message's properties and the To/Cc/Bcc recipients from the recipient table, and `EnvelopeNotes` holds the counts the export prints as `export_pst_envelope_*`.
 - `bakeoff` — the HTML-to-Markdown bake-off harness (M4e-0, `--bakeoff-md`); the candidate converters compile only with `--features bakeoff`.

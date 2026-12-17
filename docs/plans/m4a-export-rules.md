@@ -162,7 +162,7 @@ So `D <= 245` for `metadata.json`, and `D + 13 + A <= 259` when the message has 
 
 **L5. How to shorten.** Cut at a code point boundary that is not inside a surrogate pair or combining sequence, never inside a grapheme cluster, then append `…` (U+2026, one unit).
 
-**L6. Directory size.** FAT32 allows at most 65,534 entries per directory (verify); NTFS has no practical limit but Explorer slows with tens of thousands. Warn and report the maximum entries in any directory (`plan_max_entries_in_directory`; implemented). NTFS is recommended for the output.
+**L6. Directory size.** FAT32 allows at most 65,534 entries per directory (verify); NTFS has no practical limit but Explorer slows with tens of thousands. No warning (decided 2026-12-16); report the maximum entries in any directory (`plan_max_entries_in_directory`; implemented). NTFS is recommended for the output.
 
 **L7. Long paths: advice (Q7, delegated to Claude).** Default: obey the 259 budget; provide `--long-paths` as an explicit opt-in, off by default. Rationale: the archive's purpose is durability and portability. `\\?\` or registry-enabled long paths work for the tool that wrote them, but Explorer in older configurations, many archivers, sync clients, backup software, PowerShell 5, and other operating systems routinely fail on long paths, and a durable archive that cannot be copied is not durable. Do *not* apply a blanket "portable" relative cap by default (it would shorten names needlessly for people exporting near a drive root). Instead: (a) compute the budget from the real root; (b) record the longest relative path in the root `folder.json` and report `plan_max_relative_path_units`; (c) offer `--max-relative-path N` for someone exporting an archive meant to move to a longer root; (d) when names must be shortened, say so in counts and in metadata. Suggest, in documentation, exporting to a short path such as `D:\tsp`.
 
@@ -213,7 +213,7 @@ The accepted layout has none of the problems of a `<subject> - attachments` sibl
 4. **Write** into a staging directory `<out>/.tsp-tmp/` (short fixed name so staging paths never exceed final paths) and move into place. **As built:** each file is written under a numeric name (`1`, `2`, ...) in `.tsp-tmp` and renamed to its final path; `std::fs::rename` replaces an existing file on Windows (observed on the owner's Windows setup when an edited file was restored). The root `folder.json` is first written as `incomplete` and replaced by the `complete` version last. Leftover numeric files from an interrupted run are removed at the start; any other entry in `.tsp-tmp` stops the export. The `--out` path must be short enough (about 239 units) that a staged path cannot exceed 259. Only files whose content differs are written. This is per-file atomic, not whole-archive atomic.
 5. **Verify** by reading back and comparing with the plan; remove `.tsp-tmp`. (Implemented in M4c: every generated file is read back and compared, `export_readback_mismatches`; a mismatch is an error.)
 
-File modification times: set to the message time when valid and representable (Windows cannot represent times before 1601, and PSTs can contain placeholders such as the year 4500), otherwise leave as written. Times are excluded from determinism comparisons. (Not implemented; files get the time they were written.)
+File modification times: not set in M4 (decided 2026-12-16; the message times are in `metadata.json`). Files keep the time they were written. Times are excluded from determinism comparisons.
 
 ## 9. Folder identity
 
