@@ -302,7 +302,9 @@ mod exit_status_tests {
 
     #[test]
     fn an_ansi_pst_refusal_names_no_file_and_never_says_there_is_no_fixture() {
-        let text = format!("{:?}", anyhow::Error::new(AnsiPstRefusal));
+        // Display, not Debug: with RUST_BACKTRACE set (as CI does), Debug appends a backtrace
+        // whose frames name this very test and source paths.
+        let text = format!("{:#}", anyhow::Error::new(AnsiPstRefusal));
         assert!(text.contains("ANSI-format PST"), "{text}");
         assert!(!text.contains("fixture"), "{text}");
         assert!(!text.contains('/') && !text.contains('\\'), "{text}");
