@@ -1584,3 +1584,21 @@ In all 15 runs: no panic, crash or timeout (each run took about one second or le
 It shows that on this fixture a truncated, a partly overwritten and a header-corrupted copy are each refused or exported without a panic, a hang or a leak; that loss from block damage is counted and itemized, so that every counter change reconciles with the control; and that the removed tail of `v2-trunc99` cost nothing. It does not show: which structure each sweep range hit (not recorded; 12,288 bytes of 24,396,800 per seed, so mostly data blocks); that a failed count equals what a perfect reader would lose; a per-seed reconciliation of the other counters against the control; damage in ranges longer than 4,096 bytes; an ANSI, an encrypted or a non-Latin file; a file larger than 24 MB.
 
 **Open after this section.** Nothing from the harness; the plan lists what remains of M4h.
+
+## ANSI PST refusal (2026-12-18)
+
+The owner's run on Windows with `tools/ansi-refusal-run.ps1` (commit `8f47795`; the harness does not print the binary's version, and the run was made on the build with the patch applied, before the commit). The input is one ANSI PST (Outlook 97-2002 format, header version 14) from the bslater/bodu samples (`sample2.pst`, copied as `pstsdk-sample2-ansi-wVer-14.pst`; Apache-2.0; provenance in that repository's `NOTICE.md`): 271,360 bytes, SHA-256 `1c029b3375a0b6c3cd0e7944885858cca3b0789d63c5d9abfca1b5ca4df6d25a`. The file is outside the repo (`_NOTES/`). The harness copies it, runs `tsp` on the copy in three modes with a 120-second timeout, and prints exit statuses, line counts and booleans only.
+
+| Mode | Exit | Class | Seconds | Stdout lines | Stderr lines | Leak | Panic | Left on disk |
+|---|---|---|---|---|---|---|---|---|
+| inventory | 0 | ok | 1.00 | 45 | 0 | no | no | n/a |
+| `--dry-run` | 0 | ok | 0.10 | 55 | 0 | no | no | 0 |
+| export | 2 | refused | 0.10 | 0 | 1 | no | no | 0 |
+
+Findings 0; the source's SHA-256 was unchanged. The fixture test `an_ansi_pst_fixture_is_refused`, run with `TSP_ANSI_PST` set to the file (debug build), passed.
+
+### What this does and does not show
+
+It shows that on this one ANSI PST the export is refused with exit status 2 (`AnsiPstRefusal`), with nothing on standard output, a one-line message on standard error that names no file, and no output directory or `.tsp-tmp` left; that inventory and `--dry-run` do not crash, panic, hang or leak on it; and that a dry run writes nothing. It also shows that they exit 0, so a dry run plans an export that is then refused (plan decision 23). It does not show: that the inventory or plan counts are right (nothing was compared with another reader); another ANSI PST, header version or producer; non-Latin text in an ANSI PST; or an ANSI read path in the export, which does not exist.
+
+**Open after this section.** Decision 23 (what `--dry-run` does with an ANSI PST).

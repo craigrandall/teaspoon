@@ -1,6 +1,15 @@
 # M4 plan history (what changed, v2 to v4.35)
 
-*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, v4.41, v4.42, v4.43, and v4.44. The newest entry stays in the plan.*
+*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, v4.41, v4.42, v4.43, v4.44, and v4.45. The newest entry stays in the plan.*
+
+## What changed from v4.43
+
+1. **An ANSI PST is now a typed refusal with exit status 2** (`AnsiPstRefusal`, `src/pst_attachments.rs`; mapped in `exit_code`, `src/main.rs`). It was a plain error with exit status 1 and the text "there is no ANSI fixture yet". The status now matches the other refusals (password; consent): `tsp` understood the input, wrote nothing, and the caller can act. Decided 2026-12-17, as recommended. The refusal happens in the export only; the diagnostic and `--dry-run` open either format through the dyn API, and what they do on an ANSI file is for the fixture run to show.
+2. **Gates added.** Two unit tests pin the exit status and the content-free text. `an_ansi_pst_fixture_is_refused` runs when `TSP_ANSI_PST` names an ANSI PST and is skipped otherwise; `tools/ansi-refusal-run.ps1` runs the built `tsp` on the fixture (inventory, `--dry-run`, export) and records exit status, line counts, leaks and leftovers, counts only. Neither has run on a real ANSI PST yet: the fixture is the owner's to create (priority 1 in Fixtures).
+3. **Decision 19 is closed** (below): the ANSI refusal fixture is item 1; the rest are dropped or moved.
+4. **Corrected:** decision 5 said `Cargo.toml` is at 0.1.47; it is at 0.1.49.
+5. **Still open in M4h.** The final-build runs on Windows, taken with M4j, which re-runs all earlier gates.
+6. **Still open otherwise.** The fixture run (item 2); the BSD-3-Clause notice for a distributed binary.
 
 ## What changed from v4.42
 
