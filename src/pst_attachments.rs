@@ -86,16 +86,32 @@ pub(crate) fn open_attachment(
     UnicodeAttachment::read(Rc::clone(message), node, None)
 }
 
+/// An ANSI-format PST (Outlook 97-2002) that `tsp` declines to export: only Unicode PSTs are read
+/// by the export. A typed error so that `main` gives it exit status 2, the status of any refusal
+/// (`EXIT_REFUSED`: understood the input, wrote nothing, the caller can act); every other open
+/// failure stays a plain error (1). It carries no file name or path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct AnsiPstRefusal;
+
+impl std::fmt::Display for AnsiPstRefusal {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "ANSI-format PST: only Unicode PSTs can be exported; nothing was written"
+        )
+    }
+}
+
+impl std::error::Error for AnsiPstRefusal {}
+
 /// Opens `path` as a Unicode PST. An ANSI-format PST is told apart from an unreadable file and
-/// refused with its own message (there is no ANSI fixture, so there is no ANSI path).
+/// refused with [`AnsiPstRefusal`] (exit status 2).
 pub(crate) fn open_unicode_pst(path: &Path) -> Result<UnicodePstFile> {
     match contained(|| UnicodePstFile::open(path), "opening the PST")? {
         Ok(pst) => Ok(pst),
         Err(err) => {
             if run_contained(|| AnsiPstFile::open(path).is_ok()).unwrap_or(false) {
-                anyhow::bail!(
-                    "ANSI-format PST: only Unicode PSTs are supported here (there is no ANSI fixture yet)"
-                );
+                return Err(anyhow::Error::new(AnsiPstRefusal));
             }
             Err(anyhow::Error::new(err).context("failed to open PST"))
         }

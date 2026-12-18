@@ -54,6 +54,7 @@ use crate::dry_run::run_dry_run;
 use crate::export::{ExportOptions, ExportStatus, prompt_for_consent, run_export};
 use crate::oxmsg_extract::run_msg_extract;
 use crate::pst::run_pst_diagnostic;
+use crate::pst_attachments::AnsiPstRefusal;
 use crate::pst_password::PasswordRefusal;
 use crate::verify::run_msg_verify;
 use crate::verify_attachments::run_attachments_verify;
@@ -67,7 +68,8 @@ const EXIT_ERROR: i32 = 1;
 
 /// Exit status of a run that understood the input and declined to proceed, so that it read or
 /// wrote nothing the caller asked for, and the caller can fix the cause: an export that needs
-/// consent, and a password-protected PST whose password is missing or wrong.
+/// consent, a password-protected PST whose password is missing or wrong, and an ANSI-format PST
+/// (only Unicode PSTs are exported).
 const EXIT_REFUSED: i32 = 2;
 
 /// Exit status of an export that wrote its archive but could not read a message or an
@@ -110,10 +112,12 @@ fn explain_truncation(err: anyhow::Error) -> anyhow::Error {
     }
 }
 
-/// The exit status of a failed run: [`EXIT_REFUSED`] for a password refusal (found whatever
-/// context was added to it), [`EXIT_ERROR`] for every other error.
+/// The exit status of a failed run: [`EXIT_REFUSED`] for a password refusal or an ANSI PST
+/// refusal (found whatever context was added to it), [`EXIT_ERROR`] for every other error.
 fn exit_code(err: &anyhow::Error) -> i32 {
-    if err.downcast_ref::<PasswordRefusal>().is_some() {
+    if err.downcast_ref::<PasswordRefusal>().is_some()
+        || err.downcast_ref::<AnsiPstRefusal>().is_some()
+    {
         EXIT_REFUSED
     } else {
         EXIT_ERROR
@@ -285,5 +289,22 @@ mod exit_status_tests {
     fn a_password_refusal_stays_exit_2_whatever_else_is_in_the_chain() {
         let refusal = anyhow::Error::new(PasswordRefusal::Missing);
         assert_eq!(exit_code(&explain_truncation(refusal)), EXIT_REFUSED);
+    }
+
+    #[test]
+    fn an_ansi_pst_refusal_is_exit_2_bare_or_with_context() {
+        let bare = anyhow::Error::new(AnsiPstRefusal);
+        assert_eq!(exit_code(&bare), EXIT_REFUSED);
+        let with_context = anyhow::Error::new(AnsiPstRefusal).context("failed to read the PST");
+        assert_eq!(exit_code(&with_context), EXIT_REFUSED);
+        assert_eq!(exit_code(&explain_truncation(with_context)), EXIT_REFUSED);
+    }
+
+    #[test]
+    fn an_ansi_pst_refusal_names_no_file_and_never_says_there_is_no_fixture() {
+        let text = format!("{:?}", anyhow::Error::new(AnsiPstRefusal));
+        assert!(text.contains("ANSI-format PST"), "{text}");
+        assert!(!text.contains("fixture"), "{text}");
+        assert!(!text.contains('/') && !text.contains('\\'), "{text}");
     }
 }

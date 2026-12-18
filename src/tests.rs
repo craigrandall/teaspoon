@@ -1359,3 +1359,31 @@ fn structural_breakdown_prints_for_empty_totals_without_panicking() {
     // runs on a clean corpus; this keeps it exercised regardless.
     print_structural_breakdown(&OxmsgTotals::default());
 }
+
+// --- Fixture-gated ANSI PST refusal ------------------------------------
+//
+// A real ANSI (Outlook 97-2002) PST is deliberately NOT committed. Skipped, with a note, when
+// TSP_ANSI_PST is unset, so plain `cargo test` stays hermetic. Failure messages carry no path.
+//
+// PowerShell:
+//   $env:TSP_ANSI_PST = "C:\dev\csr\main\teaspoon\_NOTES\test-fixtures\ansi\ansi.pst"
+//   cargo test an_ansi_pst_fixture_is_refused -- --nocapture
+
+#[test]
+fn an_ansi_pst_fixture_is_refused() {
+    let Some(path) = std::env::var_os("TSP_ANSI_PST") else {
+        eprintln!("TSP_ANSI_PST not set; skipping the ANSI PST refusal gate");
+        return;
+    };
+    let err = match crate::pst_attachments::open_unicode_pst(Path::new(&path)) {
+        Ok(_) => panic!("TSP_ANSI_PST opened as a Unicode PST; it must be an ANSI-format PST"),
+        Err(err) => err,
+    };
+    let refused = err
+        .downcast_ref::<crate::pst_attachments::AnsiPstRefusal>()
+        .is_some();
+    assert!(
+        refused,
+        "the open failed, but not as an ANSI PST refusal (is the file a valid ANSI PST?)"
+    );
+}

@@ -3,8 +3,8 @@
 //! [`PstSource`] holds the open Unicode store. It builds the planner's source tree (through the
 //! same builder the dry run uses, so the plan and the export read one store), opens one message
 //! at a time for staging, and gives each message a [`PstAttachments`] that streams its
-//! by-value attachments from the crate's buffer. An ANSI PST is refused (no ANSI fixture), a
-//! password-protected PST is refused unless its password verifies, and every call into
+//! by-value attachments from the crate's buffer. An ANSI PST is refused (`AnsiPstRefusal`, exit
+//! status 2), a password-protected PST is refused unless its password verifies, and every call into
 //! `outlook-pst` runs inside `run_contained` (a message or an attachment directly; the open, the
 //! store read, the password check, and the planner's walk through `contained`), so a panic in
 //! the crate becomes an error instead of ending the run.
@@ -91,7 +91,8 @@ pub(crate) struct PstSource {
 
 impl PstSource {
     /// Opens `path` as a Unicode PST and enforces the password rule (a refusal is a typed error
-    /// that ends the run with exit status 2 before anything is staged). An ANSI PST is refused.
+    /// that ends the run with exit status 2 before anything is staged). An ANSI PST is refused the
+    /// same way, with `AnsiPstRefusal`.
     pub(crate) fn open(path: &Path) -> Result<(PstSource, PasswordOutcome)> {
         let pst = open_unicode_pst(path)?;
         let read = contained(|| UnicodeStore::read(Rc::new(pst)), "reading the store")?;

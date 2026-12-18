@@ -371,7 +371,7 @@ A PST is exported through the same lazy, staged, streaming exporter as `.msg` in
 tsp <pst> --out <dir>
   |
   +-- PstSource::open                  Unicode store; password enforced (a refusal is exit code 2,
-  |                                    before anything is staged); an ANSI PST is refused (exit code 1)
+  |                                    before anything is staged); an ANSI PST is refused (exit code 2)
   +-- PstSource::build_tree            source_pst::build_pst_tree_from, the builder the dry run uses
   |                                    (one store for the plan and the export) -> SourceFolder + census
   +-- plan gates, preflight, consent, staging, read-back        unchanged (export.rs, stage.rs)
