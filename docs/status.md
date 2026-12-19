@@ -1,6 +1,6 @@
 # Status
 
-The state at tag `v0.1.49` (`Cargo.toml` 0.1.49). This page states only what holds today: a later release replaces the sentence it corrects. What is not shown, and the limits, are in [limitations.md](limitations.md); the history is in [../CHANGELOG.md](../CHANGELOG.md) and, release by release, in [history/status-by-milestone.md](history/status-by-milestone.md); the evidence is in [verification/m4-results.md](verification/m4-results.md).
+The state at tag `v0.1.50` (`Cargo.toml` 0.1.50). This page states only what holds today: a later release replaces the sentence it corrects. What is not shown, and the limits, are in [limitations.md](limitations.md); the history is in [../CHANGELOG.md](../CHANGELOG.md) and, release by release, in [history/status-by-milestone.md](history/status-by-milestone.md); the evidence is in [verification/m4-results.md](verification/m4-results.md).
 
 ## Stages
 
@@ -10,7 +10,7 @@ The state at tag `v0.1.49` (`Cargo.toml` 0.1.49). This page states only what hol
 | M1 PST feasibility spike | complete, within the public API of `outlook-pst` v1.2.0 |
 | M2 MSG ingestion spike | complete |
 | M3 MSG value extraction and default-path graduation | complete; the in-house MS-OXMSG parser is the default `.msg` path |
-| M4 normalized model and deterministic Markdown archive | in progress; the code is at `v0.1.49` |
+| M4 normalized model and deterministic Markdown archive | in progress; the code is at `v0.1.50` |
 | M4g metadata stage | M4g-1 is released in `v0.1.47`: the closed lists in `src/vocab.rs` (tested against the registry in [archive-schema-1.md](schema/archive-schema-1.md)), `failed` messages, the new reasons, `export_state`, and `scope`. M4g is complete with M4g-2 in `v0.1.48`: every closed list is in `src/vocab.rs`, `content_sha256` is written with the duplicate counts in the export report, `schema_version` is `1.0`, and each file kind has a golden file (the [schema freeze ADR](../ADRs/archive-schema-freeze-closed-lists-and-content-identity.md)); see [the plan](plans/m4-plan.md) |
 
 ## What works

@@ -1,6 +1,12 @@
 # M4 plan history (what changed, v2 to v4.35)
 
-*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, v4.41, v4.42, v4.43, v4.44, v4.45, v4.46, and v4.47. The newest entry stays in the plan.*
+*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, v4.41, v4.42, v4.43, v4.44, v4.45, v4.46, v4.47, and v4.48. The newest entry stays in the plan.*
+
+## What changed from v4.46
+
+1. **The dry-run refusal ran on the real ANSI PST (2026-12-18).** `tools/ansi-refusal-run.ps1` on `pstsdk-sample2-ansi-wVer-14.pst` (SHA-256 `1c029b33…d25a`): inventory exit 0 with 45 lines; `--dry-run` and export each exit 2 (refused) with 0 lines on standard output, nothing left on disk, no leak, no panic; Findings 0. Results and inputs are in `docs/verification/m4-results.md` ("ANSI PST dry-run refusal"), including why standard error shows 35 lines.
+2. **Decision 23 is closed with its evidence.** The text now says the run is recorded; the v4.46 entry's "not recorded yet" is replaced by this one.
+3. **Unchanged:** no version bump and no `CHANGELOG.md` line (the change is unreleased); decision 19 stays closed; the BSD-3-Clause notice for a distributed binary is still open; M4j is next.
 
 ## What changed from v4.45
 
