@@ -518,7 +518,7 @@ The code lives in `src/`, one module per seam:
 - `export/nested` — a child module of `export` (M4f-2a): stages one message's files for both top-level and embedded messages and writes embedded messages as nested message directories, to the planner's depth cap.
 - `verify_attachments` — `--verify-attachments` (M4f-2c): the byte-level comparison of extracted attachments with `msg_parser`.
 - `verify_bodies` — `--verify-bodies` (M4e-2c): the content-preservation check of the HTML-to-Markdown conversion, in order, counts only.
-- `pst_attachments` — the concrete route to a PST attachment's payload (M4i-1): the attachment-table rows, `open_attachment`, content-free error and method labels, the shared Unicode open that refuses an ANSI PST; reused by the PST export.
+- `pst_attachments` — the concrete route to a PST attachment's payload (M4i-1): the attachment-table rows, `open_attachment`, content-free error and method labels, the shared Unicode open that refuses an ANSI PST; reused by the PST export and, for the refusal, by the dry run (`build_pst_tree`).
 - `pst_text` — PST text (M4i-2): string values read through the verified `PT_STRING8` chain, with counted loss.
 - `pst_export` — the PST side of the export (M4i-2): the open Unicode store, the message opener, the attachment reader, and the identity records; since v0.1.44 the message opener also reads the envelope (`pst_envelope`).
 - `export_source` — the exporter's two source seams (M4i-2): `ExportSources`, `AttachmentReader`, `DataOpen`.

@@ -1387,3 +1387,25 @@ fn an_ansi_pst_fixture_is_refused() {
         "the open failed, but not as an ANSI PST refusal (is the file a valid ANSI PST?)"
     );
 }
+
+// The dry run refuses the same fixture the same way (decision 23, option b): `AnsiPstRefusal`,
+// so exit status 2, and nothing is created at the output path. Same skip rule and no-path rule as
+// the test above.
+#[test]
+fn an_ansi_pst_fixture_is_refused_by_the_dry_run() {
+    let Some(path) = std::env::var_os("TSP_ANSI_PST") else {
+        eprintln!("TSP_ANSI_PST not set; skipping the ANSI PST dry-run refusal gate");
+        return;
+    };
+    let out = std::env::temp_dir().join(format!("tsp-ansi-dry-run-{}", std::process::id()));
+    let err = match crate::dry_run::run_dry_run(Path::new(&path), &out) {
+        Ok(()) => panic!("the dry run planned an ANSI PST; it must refuse it"),
+        Err(err) => err,
+    };
+    assert!(
+        err.downcast_ref::<crate::pst_attachments::AnsiPstRefusal>()
+            .is_some(),
+        "the dry run failed, but not as an ANSI PST refusal (is the file a valid ANSI PST?)"
+    );
+    assert!(!out.exists(), "the refused dry run created the output path");
+}

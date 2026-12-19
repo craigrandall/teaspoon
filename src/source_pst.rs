@@ -32,6 +32,7 @@ use crate::dry_run::{
 use crate::oxmsg_decode::{PROP_INTERNET_CODEPAGE, PROP_MESSAGE_CODEPAGE};
 use crate::plan::{SourceAttachment, SourceFolder, SourceMessage};
 use crate::pst::{column_index, read_i32_at};
+use crate::pst_attachments::open_unicode_pst;
 use crate::pst_names::{AttachmentNames, NameFromObject, names_from_objects, pick_name};
 use crate::pst_password::{PasswordOutcome, enforce, supplied_from_env};
 use crate::pst_text::{TextReader, integer32, read_text_at};
@@ -63,12 +64,16 @@ struct PstBuilder {
     /// Reads every string; its counts go into the census when the tree is done.
     text: TextReader,
     /// Reads an attachment's long name from the attachment object when the table has none
-    /// (0.1.46); `None` plans the table's names only (a dry run of an ANSI PST).
+    /// (0.1.46); `None` plans the table's names only (a Unicode store that cannot be read again).
     names: Option<Box<dyn AttachmentNames>>,
 }
 
-/// Builds the source tree for the IPM subtree of a PST (either format, through the dyn API).
+/// Builds the source tree for the IPM subtree of a Unicode PST, for a dry run. An ANSI-format PST
+/// is refused with `AnsiPstRefusal` (exit status 2) before anything else is read, as the export
+/// refuses it, so a plan is never printed for a file that no export will carry out.
 pub(crate) fn build_pst_tree(path: &Path) -> Result<(SourceFolder, SourceCensus)> {
+    // The same open the export uses; only its refusal matters here, the store is opened below.
+    open_unicode_pst(path)?;
     let opened = contained(|| outlook_pst::open_store(path), "opening the PST")?;
     let store = opened.context("failed to open PST")?;
 
@@ -77,8 +82,8 @@ pub(crate) fn build_pst_tree(path: &Path) -> Result<(SourceFolder, SourceCensus)
     let supplied = supplied_from_env()?;
     let check = || enforce(store.as_ref(), supplied);
     let outcome = contained(check, "checking the PST password")??;
-    // A Unicode PST also gets the attachment-name reader the export uses, so a dry run plans the
-    // names the export will write; an ANSI PST keeps the names in its attachment tables.
+    // The attachment-name reader the export uses, so a dry run plans the names the export will
+    // write.
     build_pst_tree_from(store.as_ref(), outcome, names_from_objects(path))
 }
 

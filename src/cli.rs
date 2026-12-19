@@ -110,7 +110,7 @@ pub(crate) struct Args {
     /// directory per message holding `message.md` and `metadata.json`, a `folder.json` in every
     /// folder, and a `folder.json` at the archive root that marks the directory as created
     /// by `tsp`. Exporting `.msg` input works, and so does a Unicode `.pst` (an ANSI `.pst` is
-    /// refused; a password-protected one needs `TSP_PST_PASSWORD`). Standard output stays
+    /// refused, by `--dry-run` too; a password-protected one needs `TSP_PST_PASSWORD`). Standard output stays
     /// content-free (counts only). With `--dry-run` nothing is written.
     #[arg(long, value_name = "DIR", conflicts_with = "verify")]
     pub(crate) out: Option<PathBuf>,

@@ -4,11 +4,11 @@
   --dry-run and export, and records what each mode did. Never modifies the source file.
 
 .DESCRIPTION
-  Expected today (plan decision 19, v4.44): the export refuses with exit status 2 before anything
-  is staged (AnsiPstRefusal), prints nothing on standard output, leaves no output directory and
-  no .tsp-tmp. Inventory and --dry-run open either format through the dyn API; what they do on an
-  ANSI file is what this run is for, so they are recorded and only checked for safety (no panic,
-  no crash, no timeout, no leak, no output directory from the dry run).
+  Expected today (plan decisions 19 and 23, v4.46): the export and --dry-run each refuse with exit
+  status 2 before anything is staged (AnsiPstRefusal), print nothing on standard output, and leave
+  no output directory and no .tsp-tmp. Inventory opens either format through the dyn API; what it
+  does on an ANSI file is recorded and only checked for safety (no panic, no crash, no timeout,
+  no leak).
 
   Per run it records: exit status and class (ok, error = 1, refused = 2, loss = 3, PANIC = 101,
   CRASH, TIMEOUT), seconds, stdout and stderr line counts, whether any output mentions the file
@@ -103,12 +103,13 @@ foreach ($mode in 'inventory', 'dryrun', 'export') {
     if ($class -in 'PANIC', 'CRASH', 'TIMEOUT', 'other') { $bad += "class $class" }
     if ($panic) { $bad += 'panic text' }
     if ($leak) { $bad += 'leak' }
-    if ($mode -eq 'dryrun' -and $left -ne 0) { $bad += 'dry run created files' }
-    if ($mode -eq 'export') {
-        if ($class -ne 'refused') { $bad += "export exit class is $class, expected refused (2)" }
-        if ((Get-LineCount $so) -ne 0) { $bad += 'export wrote to standard output' }
-        if ($left -ne 0) { $bad += 'export left an output directory or .tsp-tmp' }
-        if ($errText -notmatch 'ANSI-format PST') { $bad += 'export refusal text missing' }
+    if ($mode -in 'dryrun', 'export') {
+        # Both refuse an ANSI PST the same way (plan decision 23, option b): exit 2, nothing on
+        # standard output, nothing left on disk, and the content-free refusal text.
+        if ($class -ne 'refused') { $bad += "$mode exit class is $class, expected refused (2)" }
+        if ((Get-LineCount $so) -ne 0) { $bad += "$mode wrote to standard output" }
+        if ($left -ne 0) { $bad += "$mode left an output directory or .tsp-tmp" }
+        if ($errText -notmatch 'ANSI-format PST') { $bad += "$mode refusal text missing" }
     }
     $findings += $bad.Count
     $rows += [pscustomobject]@{

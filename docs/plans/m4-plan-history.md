@@ -1,6 +1,21 @@
 # M4 plan history (what changed, v2 to v4.35)
 
-*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, v4.41, v4.42, v4.43, v4.44, and v4.45. The newest entry stays in the plan.*
+*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, v4.41, v4.42, v4.43, v4.44, v4.45, v4.46, and v4.47. The newest entry stays in the plan.*
+
+## What changed from v4.45
+
+1. **Decision 23 is closed as (b).** `--dry-run` refuses an ANSI PST the way the export does: `build_pst_tree` (`src/source_pst.rs`) first calls the export's own `open_unicode_pst`, so the refusal is the same typed `AnsiPstRefusal` (exit 2, content-free text), raised before the password check and before anything is read or printed. Inventory is unchanged (exit 0). A Unicode PST takes the same path as before.
+2. **Gate.** New fixture-gated test `an_ansi_pst_fixture_is_refused_by_the_dry_run` (skipped when `TSP_ANSI_PST` is unset): the dry run fails as `AnsiPstRefusal` and creates nothing at the output path. It fails with the change reverted. `tools/ansi-refusal-run.ps1` now expects the dry run, like the export, to exit 2 with no standard output and nothing left on disk.
+3. **Documents.** `docs/limitations.md`, `docs/cli.md` (two rows), `docs/export.md`, `docs/status.md`, `docs/ARCHITECTURE.md`, `tools/README.md`, and the `--out` help text. Row 1 of Fixtures and decision 23 below are updated.
+4. **Not recorded yet:** the Windows run of `tools/ansi-refusal-run.ps1` on `pstsdk-sample2-ansi-wVer-14.pst` (the expected change is the dry-run row: exit 0 with 55 lines becomes exit 2 with 0). No version bump and no `CHANGELOG.md` line: the change is unreleased, as the ANSI refusal drop was.
+5. **Unchanged:** decision 19 stays closed; the BSD-3-Clause notice for a distributed binary is still open; M4j is next.
+
+## What changed from v4.44
+
+1. **The ANSI refusal ran on a real ANSI PST (2026-12-18).** The fixture is `pstsdk-sample2-ansi-wVer-14.pst` (271,360 bytes, Apache-2.0, from the bslater/bodu samples). The export exits 2 with nothing on standard output and nothing left on disk; the fixture test passes; `tools/ansi-refusal-run.ps1` reports Findings 0. Results and inputs are in `docs/verification/m4-results.md` ("ANSI PST refusal"). Commit `8f47795` failed CI on one unit test (it formatted the error with Debug, which carries a backtrace under `RUST_BACKTRACE`); `16d71ca` fixed it and CI is green.
+2. **A mismatch found, now decision 23 (open).** Inventory and `--dry-run` both exit 0 on the ANSI PST (45 and 55 lines of output), so a dry run plans an export that the export then refuses. `docs/limitations.md` and `docs/cli.md` say so; the choice is below.
+3. **Corrected:** the v4.44 text "has not run on a real ANSI PST yet", the Fixtures row 1 text "Still none", and the export text "the fixture does not exist yet" are replaced by the result.
+4. **Unchanged:** decision 19 stays closed; the BSD-3-Clause notice for a distributed binary is still open; M4j is next.
 
 ## What changed from v4.43
 

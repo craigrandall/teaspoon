@@ -1601,4 +1601,22 @@ Findings 0; the source's SHA-256 was unchanged. The fixture test `an_ansi_pst_fi
 
 It shows that on this one ANSI PST the export is refused with exit status 2 (`AnsiPstRefusal`), with nothing on standard output, a one-line message on standard error that names no file, and no output directory or `.tsp-tmp` left; that inventory and `--dry-run` do not crash, panic, hang or leak on it; and that a dry run writes nothing. It also shows that they exit 0, so a dry run plans an export that is then refused (plan decision 23). It does not show: that the inventory or plan counts are right (nothing was compared with another reader); another ANSI PST, header version or producer; non-Latin text in an ANSI PST; or an ANSI read path in the export, which does not exist.
 
-**Open after this section.** Decision 23 (what `--dry-run` does with an ANSI PST).
+**Open after this section.** None from this run; decision 23 was decided as (b) and run, see "ANSI PST dry-run refusal" below.
+
+## ANSI PST dry-run refusal (2026-12-18)
+
+The owner's run on Windows of the same harness, `tools/ansi-refusal-run.ps1`, on the build with decision 23 (b) applied: `--dry-run` calls the export's own `open_unicode_pst` first, so it refuses an ANSI PST as the export does (plan v4.46). The harness now expects the dry run, like the export, to exit 2 with nothing on standard output and nothing left on disk. The input is the file of the previous section: 271,360 bytes, SHA-256 `1c029b3375a0b6c3cd0e7944885858cca3b0789d63c5d9abfca1b5ca4df6d25a`. The harness does not print the binary's version or record the commit; the run was made before the change was committed.
+
+| Mode | Exit | Class | Seconds | Stdout lines | Stderr lines | Leak | Panic | Left on disk |
+|---|---|---|---|---|---|---|---|---|
+| inventory | 0 | ok | 0.60 | 45 | 0 | no | no | n/a |
+| `--dry-run` | 2 | refused | 0.10 | 0 | 35 | no | no | 0 |
+| export | 2 | refused | 0.10 | 0 | 35 | no | no | 0 |
+
+Findings 0; the source's SHA-256 was unchanged. The refusal text check (`ANSI-format PST`) passed for both refusing modes. The fixture test `an_ansi_pst_fixture_is_refused_by_the_dry_run` (new) and `an_ansi_pst_fixture_is_refused` pass with `TSP_ANSI_PST` set; the first fails when the change is reverted (Linux run, a different copy of an ANSI PST of the same size, so not this file's result).
+
+### What this does and does not show
+
+It shows that on this one ANSI PST the dry run and the export are refused alike (exit 2, nothing on standard output, nothing left on disk, no leak, no panic), and that inventory still exits 0 with 45 lines, unchanged from the previous run. The stderr line count is 35 for both refusals against 1 for the export in the previous run; the harness does not record the environment, and standard error carries a backtrace when `RUST_BACKTRACE` is set (a Linux run with it set to `short` printed 15 lines for each), so the count is not a change in the message; the leak check found no file or directory name in it. It does not show: another ANSI PST, header version or producer; that a Unicode PST's dry run is unchanged on real data (the unit tests cover it; the `crkb.pst` and tester dry runs wait for M4j); or the right inventory counts of an ANSI PST.
+
+**Open after this section.** None from this run.
