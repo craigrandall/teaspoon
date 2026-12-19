@@ -112,7 +112,7 @@ foreach ($metaFile in $metaFiles) {
 
 $root = Get-Content -LiteralPath $rootJson -Raw -Encoding UTF8 | ConvertFrom-Json
 $rootExtracted = [int]$root.root.counts.attachments_extracted
-$rootNotExtracted = [int]$root.root.counts.attachments_not_extracted
+$rootNotExtracted = [int]$root.root.counts.attachment_files_not_written   # renamed in v0.1.47
 $rootMismatch = 0
 if ($rootExtracted -ne $extracted) { $rootMismatch = $rootMismatch + 1 }
 $planMismatch = 0
