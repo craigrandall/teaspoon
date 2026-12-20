@@ -77,7 +77,7 @@ Directory names derive from the naming rules and are **not data**: a reader neve
 | `attachments_extracted` | by-value attachment files written, at every nesting level |
 | `attachment_files_not_written` | planned attachment files not written: not extracted by design, failed, or inside a message or embedded message that was not written |
 | `embedded_messages_extracted` | embedded messages written as nested message directories |
-| `embedded_messages_not_extracted` | planned embedded messages not written (past the depth cap, unreadable, unsupported, or inside one of those) |
+| `embedded_messages_not_extracted` | planned embedded messages not written (past the depth cap, unreadable, or inside one of those). A PST plan holds no embedded messages (the planner cannot open those attachments and plans plain files), so the value is 0 for PST input; a PST embedded-message attachment is counted in `attachment_files_not_written` and its record carries the reason `embedded_message_unsupported` |
 | `associated_items_skipped` | PST associated (hidden) items the walk did not export; 0 for `.msg` input |
 
 `scope` declares once, for the whole archive, what the tool does not keep or export, so that no message needs a reason for it:

@@ -1620,3 +1620,81 @@ Findings 0; the source's SHA-256 was unchanged. The refusal text check (`ANSI-fo
 It shows that on this one ANSI PST the dry run and the export are refused alike (exit 2, nothing on standard output, nothing left on disk, no leak, no panic), and that inventory still exits 0 with 45 lines, unchanged from the previous run. The stderr line count is 35 for both refusals against 1 for the export in the previous run; the harness does not record the environment, and standard error carries a backtrace when `RUST_BACKTRACE` is set (a Linux run with it set to `short` printed 15 lines for each), so the count is not a change in the message; the leak check found no file or directory name in it. It does not show: another ANSI PST, header version or producer; that a Unicode PST's dry run is unchanged on real data (the unit tests cover it; the `crkb.pst` and tester dry runs wait for M4j); or the right inventory counts of an ANSI PST.
 
 **Open after this section.** None from this run.
+
+## M4j and M4h final-build runs on v0.1.50 (2026-12-19)
+
+Plan decisions: the M4h and M4j gates (plan v4.49) and the owner's decision of 2026-12-19 that M4j closes on this build for the runs (decision 24). The owner's runs on Windows, run order R0 to R6, with the binary built from commit `4cc6f3b6817e4d5795dcb57c9ec2b16665e222b5` (tag `v0.1.50`, `Cargo.toml` 0.1.50). All figures are counts, sizes, times and hashes from the export reports and the scripts named; nothing here carries a name, a path, or a subject from the real mailbox.
+
+**Inputs.**
+
+- Binary SHA-256 `7f09e07115259148146f1bf2602aaca5c9dc4257f3ce309ace381245a613a87b`; `rustc 1.99.1`; 502 tests pass and 1 is ignored; about 354 GB free on `C:`; PowerShell 7.7.1 on Windows NT 10.0.26300.0.
+- `RUST_BACKTRACE=short` in the owner's console, unset for R5 and R6 (it changes only the length of standard error; see the ANSI rows).
+- The scripts are those of commit `917e595113a09e3daae2160bbfb4c855987258db` (`main`, a tools-only commit after the tag; the tag stays on `4cc6f3b`; CI green). That commit fixes one line of `tools/reconcile-attachments.ps1`: it read `counts.attachments_not_extracted`, which `v0.1.47` renamed `attachment_files_not_written`, so the script was stale from `v0.1.47` until then (plan v4.49, item 5).
+- Fixtures: the `.msg` corpus `msgs`, 39 files (34 `.msg`, 3 `.png`, 2 `.txt`), manifest SHA-256 `aeaa11bf0f80fd7e0ffcd6fa324794cfa0cd0353ed897903ba6deb929c91a10d`; `tsp-tester.pst`, 24,396,800 bytes, SHA-256 `611623674e3083781dd3bd012ecfbe3793141fd234304c944d01e3bab1f23324`; `crkb.pst`, SHA-256 `30fc776b7dfb731765aa6e2d4df0b4b1a074d4ac34dd2f838e26affd2ca217aa` (the file of the decision 21 section).
+
+### The three exports
+
+Each input was exported fresh, exported fresh again to a second directory of the same root length, and exported a third time over the first (the repeat, with `--overwrite`). The tree hash is the `export_tree_sha256` of the report and depends on the source's name, size and SHA-256 and on the root length as well as on the tool version, so none of these hashes is compared with a hash of another version or root length.
+
+| | `.msg` corpus | `tsp-tester.pst` | `crkb.pst` |
+|---|---|---|---|
+| source name | `msgs` | `tsp-tester.pst` | `crkb.pst` |
+| output root, units | 12 | 25 | 17 |
+| `export_tree_sha256`, fresh, second fresh and repeat | `726df996854c03809f2db72ee6737e2dbcd6761f8b88c06684471336df0707dc` | `5ecd3193ce1f7d8f544b4e51c9edabbba4c68ee7d3e8bd4cc7c96a17cdaeddba` | `fc91df33fb8bd82e5a566ab2b920e49166e408a8aed8e43243443b162d942b04` |
+| files written: fresh; second fresh; repeat | 217; 217; 0 | 269; 269; 0 | 28,222 in the tree; 0 written on the repeat |
+| plan: messages; attachment files; embedded messages | 34; 34; 3 | 60; 84; 0 | 6,508; 7,016; 0 |
+| plan: longest relative path, units; gate violations | 181; 0 | 228; 0 | 241; 0 |
+| exported: attachments extracted; embedded messages | 32; 3 | 78; 0 | 7,016 files reconciled; 0 |
+| failed: messages; attachments | not recorded | 0; 1 | 0; 0 |
+| content duplicate groups; messages | 4; 8 | 15; 35 | 541; 1,212 |
+| `content_sha256` recomputed (`check_content_hash_study.py --verify`) | not run | 60 equal | 6,508 equal |
+| `cid:` links (`verify-cid-links.ps1`) | not recorded | 47, all resolving | 2,973 resolving; 2,630 inline |
+| attachment records against files (`reconcile-attachments.ps1`) | not run | 84 records: 78 `extracted`, 3 `embedded_message_unsupported`, 2 `ole_object`, 1 `data_stream_missing`; 0 violations | 7,016 files, 5,991,077,209 bytes; 0 violations |
+| against the `0.1.48` export of the same input | equal except the root `tool_version` | equal except the root `tool_version` | see below |
+
+On `crkb.pst`: read-back mismatches 0 and messages failed 0 in all three exports; 5,722 attachment names came from the attachment object (decision 22); the dry run before the exports took 21.4 s and planned 6,508 messages and 7,016 attachment files, 0 embedded messages, longest path 241, 0 gate violations.
+
+| `crkb.pst`, root 17 units | Seconds | Files written |
+|---|---|---|
+| dry run | 21.4 | 0 |
+| export, fresh | 222.6 | 28,222 |
+| export, second fresh | 252.6 | 28,222 |
+| repeat over the first | 852.5 | 0 |
+
+The first export's peak working set was 111 MB and its peak paged memory 107 MB (`measure-peak.ps1`). The times are one machine on one day; earlier recorded runs of the same file were 225.2 to 337.5 s fresh and 919.2 s for a repeat (plan decision 19, where the repeat time was dropped as a gate), at other builds.
+
+**Against `0.1.48` on `crkb.pst`.** The owner's `Compare-Tree` function (a console function, not in `tools/`; see plan v4.49) compared this export with the `0.1.48` export of the same file at the same root length, rerun with `-LiteralPath`: `files_old=28222`, `files_new=28222`, `only_old=0`, `only_new=0`, `differing_other_than_root=0`, `unhashed=0`, `root_differs_only_in_tool_version=True`. In the first run `Get-FileHash` raised six errors on file names that contain brackets; its result is not used. The `0.1.48` export is the one Classic Outlook was compared with in the decision 21 section, so that comparison covers this export through byte equality and was not repeated.
+
+### The `.msg` corpus: the five verify modes (R1 and R2)
+
+The corpus test and both ANSI fixture tests passed. `--verify`, `--verify-envelope`, `--verify-deencap`, `--verify-bodies` and `--verify-attachments` all printed 0 for every mismatch counter except `rtf_decompressed_bytes_mismatch=1` (delta -1, the known `msg_parser` dictionary divergence). `--verify` scanned 29 files (it is not recursive and skipped the 3 subdirectories); the other four modes scanned 34; every mode had 0 open errors. The 39 files exported as 34 messages and 3 embedded messages.
+
+### Consent matrix on the `.msg` export (M4h)
+
+Run on the `.msg` export with tree hash `726df996…07dc`.
+
+| Case | Exit | Class |
+|---|---|---|
+| `n` at the prompt | 2 | `prompted_declined` |
+| `y` at the prompt | 0 | `prompted_accepted` |
+| standard input redirected | 2 | `non_interactive_declined` |
+| `--overwrite` | 0 | `overwrite_flag` |
+| a target `tsp` did not create | 2 | `refused_target_not_owned` |
+
+After the refusal only the stray file was left, and no `.tsp-tmp` remained after any refusal. The tree hash was `726df996…07dc` again after each run that wrote.
+
+### ANSI refusal, damaged input and the split check (R5)
+
+With `RUST_BACKTRACE` unset, on the ANSI fixture of the two earlier sections (`1c029b33…d25a`): inventory exit 0 with 45 lines; `--dry-run` and export exit 2 with 1 line each on standard error (35 with `short`); Findings 0. `tools/damaged-pst-run.ps1` on `tsp-tester.pst`: the fixed-offset results as on 2026-12-15 to 2026-12-17, and a sweep of 50 seeds (43 to 92), 150 runs, all `ok`, the longest 2.5 s, 49 of 50 above the control, Findings 0. `tools/verify-split.ps1` printed IDENTICAL on the default, verify and PST outputs (1 ignored line).
+
+### PST embedded messages in the root counts
+
+On `tsp-tester.pst` the root `counts.embedded_messages_not_extracted` is 0 while 3 attachment records say `embedded_message_unsupported`. This is how the counter is defined: it is the planned embedded messages minus those written, and a PST plan holds none (the planner cannot open the attachment, so it plans a plain file; the dry run counts it as `source_embedded_attachments_not_opened`). The 3 are in `counts.attachment_files_not_written`, which is 6: 3 embedded, 2 `ole_object` and 1 failed (`data_stream_missing`). The owner chose documentation only (plan decision 25); no code or archive byte changed.
+
+### What this does and does not show
+
+It shows that on the final `0.1.50` build each of the three inputs exports to one tree hash on a fresh export, a second fresh export and a repeat; that the repeat writes nothing; that the `.msg` corpus and the tester equal their `0.1.48` exports except for the version, and `crkb.pst` does file by file; that every recorded attachment and `content_sha256` of the two PSTs matches its file; that the five consent outcomes behave as designed on a real export; and that the dry run of the 6.5 GB PST takes 21.4 s, which closes the dry-run-time item of decision 22. It also shows that the 35-line standard error of the ANSI refusal came from `RUST_BACKTRACE`.
+
+It does not show: a full disk (never tried); the refusal of a target that holds an export of a different source (`refused_target_source_mismatch`) run by hand on this build; a new Outlook comparison (the Outlook result for `crkb.pst` carries over only through byte equality with the `0.1.48` export, and the tester and the `.msg` corpus were not compared with Outlook at this build); the method of the `.msg` and tester comparisons with `0.1.48`, which the record does not name; equality across output roots of different length, other machines or other volumes; peak memory of a second export or of the repeat; read-back mismatch and `cid:` counts for the `.msg` corpus, which were not recorded; a baseline tag for `verify-split.ps1`; and anything that an archive read-back verifier would check (messages, attachments by status and entries missing from a `folder.json` read from the archive), which does not exist yet. The corpus and both PSTs come from one producer; the ANSI result is still one file.
+
+**Open after this section.** The archive read-back verifier and the review protocol for private content (M4j; to be built as `0.1.51`, with a short subset of these runs repeated); a full-disk run; the source-mismatch refusal by hand; whether the `Compare-Tree` function becomes a script in `tools/` (plan v4.49); the BSD-3-Clause notice, needed only if a binary is attached to a release.

@@ -1,6 +1,12 @@
 # M4 plan history (what changed, v2 to v4.35)
 
-*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, v4.41, v4.42, v4.43, v4.44, v4.45, v4.46, v4.47, and v4.48. The newest entry stays in the plan.*
+*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, v4.41, v4.42, v4.43, v4.44, v4.45, v4.46, v4.47, v4.48, and v4.49. The newest entry stays in the plan.*
+
+## What changed from v4.47
+
+1. **Release 0.1.50.** `Cargo.toml` and `Cargo.lock` are at 0.1.50; `README.md`, `docs/status.md`, `docs/limitations.md` and this plan name it; `CHANGELOG.md` has its line. Since `v0.1.49`: the ANSI refusal (export, then `--dry-run`), the spike removal, new tests, the damaged-PST sweep with varied offsets, and two transitive `Cargo.lock` updates (`block-buffer` 0.12.2 to 0.12.3, `toml_edit` 0.25.21 to 0.25.22). No archive-format change.
+2. **Test count.** 503 (502 run, 1 ignored) on Linux, against 504 at `v0.1.49`: the spike module's tests went with it.
+3. **Not part of the release:** the BSD-3-Clause notice (open; needed only for an attached binary), the M4h final-build runs (they go with M4j, on the tagged build), and any ANSI read support.
 
 ## What changed from v4.46
 
