@@ -85,6 +85,20 @@ pub(crate) struct Args {
     )]
     pub(crate) verify_attachments: bool,
 
+    /// Verify an exported archive from the archive alone: the input is the archive directory
+    /// (the one that holds the root `folder.json`). Reads every `folder.json` and `metadata.json`
+    /// and every file they record, checks closed-list values, the status rules, each recorded
+    /// file by size and SHA-256, `content_sha256`, entries missing from a `folder.json`, and the
+    /// root counts against counts re-derived from the tree, and prints only counts: no name,
+    /// path or value from the archive. Writes nothing and needs no source file. Exit status 0
+    /// when there is no violation, 4 when there is at least one, 1 when the input is not an
+    /// archive.
+    #[arg(
+        long,
+        conflicts_with_all = ["verify", "verify_envelope", "verify_deencap", "verify_bodies", "verify_attachments", "bakeoff_md", "out", "dry_run", "recursive"]
+    )]
+    pub(crate) verify_archive: bool,
+
     /// Run the HTML-to-Markdown bake-off (M4e-0) over the `NNN.custom.html` files in the input
     /// directory (the directory `--dump-deencap` wrote) and a built-in set of synthetic and
     /// adversarial cases, and print only content-free scores. Needs a build with

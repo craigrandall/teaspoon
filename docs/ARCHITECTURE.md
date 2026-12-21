@@ -278,6 +278,7 @@ M4f-2a writes an embedded message the way the export writes a top-level one, one
 - The recursion is bounded by the plan, not by the source: the source reader reads embedded messages up to eight levels deep, and the planner stops at three.
 - An embedded message is a message in the archive's terms: it gets `message.md` and `metadata.json` from the same renderers, and only `kind` (`embedded_message`) differs. A failure to open one is recorded on its parent's attachment record and does not stop the export.
 - The counters of top-level messages keep their meaning; embedded messages have their own (`export_embedded_messages_*`), and `export_attachments_*` include attachments inside embedded messages.
+- `--verify-archive` (`verify_archive.rs`, v0.1.51) is outside the export path and does not use the source adapters: it reads an exported archive through `serde_json::Value`, with the closed lists of `vocab.rs`, and recomputes `content_sha256` from the JSON rather than through `content_hash.rs`.
 - `--verify-attachments` is outside the export path and reads through the same `open_data`. It does not open embedded messages, because `msg_parser` does not.
 - Verified so far: synthetic tests (one level, duplicate subjects, the depth cap, an unreadable storage, the reader directly) and the corpus (3 of 3 embedded messages written, 217 files, 0 read-back mismatches, 30 of 30 attachment payloads equal to `msg_parser`'s). The depth cap and the unreadable case have not run on real data.
 

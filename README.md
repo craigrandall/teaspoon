@@ -9,7 +9,7 @@ Standalone Rust CLI that mines Outlook `.pst` and `.msg` files into a determinis
 - **Inspect** a `.pst`, a `.msg`, or a directory of `.msg` files: a privacy-safe inventory.
 - **Plan** an export with `--dry-run`: naming, collision and path-budget census, no files written.
 - **Export** to a Markdown archive: one folder per message with `message.md`, `metadata.json`, the original body forms and the attachments (embedded messages as nested folders). `.msg` input since M4c, Unicode `.pst` since v0.1.41; a password-protected PST needs `TSP_PST_PASSWORD` (never an argument). Two exports are byte-identical only for the same tool version and output roots of the same length.
-- **Verify** `.msg` results against `msg_parser` with the `--verify*` modes. No independent open-source comparison exists for a PST yet ([limitations](docs/limitations.md)).
+- **Verify** `.msg` results against `msg_parser` with the `--verify*` modes. No independent open-source comparison exists for a PST yet ([limitations](docs/limitations.md)). `--verify-archive` checks an exported archive from the archive alone.
 
 ## Design principles
 
@@ -31,7 +31,7 @@ cargo run --release -- .\sample.pst --out .\tsp-out                  # export
 
 ## Status
 
-Version 0.1.50. The archive schema is `1.0`; `0.1.47` and earlier wrote `0.1-draft`. Not exported yet: OLE objects, by-reference attachments, and, for a PST, embedded messages and OLE objects (each is counted or recorded as not extracted).
+Version 0.1.51. The archive schema is `1.0`; `0.1.47` and earlier wrote `0.1-draft`. Not exported yet: OLE objects, by-reference attachments, and, for a PST, embedded messages and OLE objects (each is counted or recorded as not extracted).
 
 ## Documentation
 

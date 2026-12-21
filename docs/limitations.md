@@ -1,6 +1,6 @@
 # Known limitations
 
-What is not exported, what is not shown, and what is not built, at tag `v0.1.50`. Each entry states the limit as it stands; what was run is in [verification/m4-results.md](verification/m4-results.md), and the earlier wording is in [history/known-limitations-narrative.md](history/known-limitations-narrative.md). What works is on [status.md](status.md).
+What is not exported, what is not shown, and what is not built, at tag `v0.1.51`. Each entry states the limit as it stands; what was run is in [verification/m4-results.md](verification/m4-results.md), and the earlier wording is in [history/known-limitations-narrative.md](history/known-limitations-narrative.md). What works is on [status.md](status.md).
 
 ## Not exported
 
@@ -68,3 +68,4 @@ What is not exported, what is not shown, and what is not built, at tag `v0.1.50`
 - All MSG verification runs against one 29-file corpus (plus its subdirectories for the dry run and export), with `msg_parser` as the only oracle.
 - No comparison against `libpff`/`libpst`, or any open-source PST implementation, has been run. Classic Outlook is the only independent PST reader compared: folder, message, and attachment counts and all envelopes on `crkb.pst` (see [`verification/m4-results.md`](verification/m4-results.md)), the envelope on the tester, and the folder tree of the protected PST against its Folder Size dialog (35 subfolders below the root in both, and Outlook's per-folder sizes added up to its root total). Attachment bytes were compared on `crkb.pst` only (7,011 of 7,016 files); message bodies were not compared.
 - The `.msg` directory has been planned and exported at a short output path with no violations; the PST has been planned at short roots (longest path 253 of 259) and exported at `C:\o.tester` (longest path on disk 253).
+- `--verify-archive` (`v0.1.51`) checks an archive against itself, not against its source, and does not check `message.md` against `metadata.json` (no hash of `message.md` is recorded) or the `cid:` link rewrites (`tools/verify-cid-links.ps1` does). It shares `src/vocab.rs` with the writer, so its closed-list check is not an independent one. The two counts it derives by rule, `attachment_files_not_written` and `embedded_messages_not_extracted`, cannot see the attachments inside an embedded message that could not be opened. It has been gated on synthetic archives on Linux; it has not been run on the `.msg` corpus, the tester or `crkb.pst` yet.

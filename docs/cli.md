@@ -66,6 +66,7 @@ CI (`.github/workflows/ci.yml`) runs format, check, clippy (`-D warnings`), test
 | `tsp --verify-bodies <msg input>` | Content-preservation check (M4e-2c; `v0.1.32`; 0 differences over the 31 HTML bodies of the corpus). For each message whose selected body is HTML (native, or recovered from the RTF) it runs the export's own preprocessing and conversion and compares, in order, the visible words of the HTML with the words of the Markdown. Prints counts only: words in each, words matched in order, words missing from the Markdown, extra words in it, Markdown syntax words excused, the messages with a difference (by position in the scanned list, with their missing, extra, and run counts), and `body_check_gate_violations` (0 expected). HTML words: the text outside tags after the production preprocessing, without the content of a closed `head`; entities decoded (a named entity outside the built-in table is counted, not guessed); block elements and `br` separate words, inline elements join them. Markdown words: link text kept, link destinations and image alt text and destinations dropped, backslash escapes undone. On both sides the emphasis and code characters (asterisk, underscore, tilde, backtick) and the invisible padding characters are removed from every word. Markdown syntax words (runs of hash, greater-than, hyphen, plus, vertical bar, colon, or equals characters, and ordered-list numerals such as `1.`) are excused only where they do not match the HTML's next word. The comparison is greedy and in order (window of 64 words), so a non-zero count is approximate and zero is exact. Cannot be combined with the other verify modes, `--out`, or `--dry-run`; `.msg` input only. |
 | `--dump-bodies <dir>` | With `--verify-bodies`, writes `NNN.html.words.txt` and `NNN.markdown.words.txt` (one normalized word per line, `NNN` the message's position in the scanned list) for every message with a difference into `<dir>`, which must be new or empty. This is the only place message content goes. |
 | `tsp --verify-attachments <msg input>` | Attachment payload differential (M4f-2c; `v0.1.35`; 30 of 30 matches on the corpus). For each top-level by-value attachment, hashes the bytes the export would write (through the export's own reader, in chunks) and compares the SHA-256 and length with `msg_parser`'s payload for the attachment at the same position in storage order. Prints counts only: attachments on each side, matches and mismatches, missing or unreadable streams, positions where the two disagree on the method, the same comparison with the order ignored, bytes matched, and `attachment_payload_gate_violations` (0 expected). Embedded messages are not opened. `.msg` input only; cannot be combined with the other verify modes, `--out`, or `--dry-run`. |
+| `tsp <archive dir> --verify-archive` | Archive read-back verifier (v0.1.51, decision 26): checks an exported archive from the archive alone, writes nothing and needs no source. The input is the directory that holds the root `folder.json`. Prints counts only. Exit code 0 when there is no violation, 4 when there is at least one, 1 when the input is not an archive. Cannot be combined with `--out`, `--dry-run`, `--recursive` or another `--verify*` mode. See "The archive verifier" below. |
 | `--recursive` | With `--verify-envelope`, `--verify-deencap`, `--verify-bodies`, or `--verify-attachments`, scans a directory input down to 64 levels instead of only its top level; directories below that are counted in `subdirectories_skipped`. |
 | `tsp <input> --out <dir> --dry-run` | Plans an export of the input into `<dir>` without writing anything, and prints content-free counts (`plan_*` for the plan and its gates, `source_*` for facts about the source, `folder_identity_*` for PST folder identity availability). Shows how many names need sanitizing or shortening, how many collide, the longest planned path against the Windows budget (259 UTF-16 units), and whether any gate is violated. An ANSI PST is refused as by the export (exit 2, nothing written). |
 | `tsp <msg, dir, or pst> --out <dir>` | Exports `.msg` or Unicode `.pst` input to `<dir>/<input name>/` (see Export below). Prints counts only (`export_*` keys, plus the plan keys). Exit code 0 on success (also when a message or attachment could not be read and is recorded as failed, with a warning on standard error), 2 when it refused and wrote nothing, 1 on an error, and 3 when `--fail-on-loss` was given and the archive was written but something is missing from it (see the flag). A Unicode `.pst` exports since v0.1.41 (see "Exporting a PST" below); an ANSI PST is refused with exit code 2, as is a protected one without its password (the export and `--dry-run`; inventory still opens an ANSI PST, see `limitations.md`). |
@@ -75,6 +76,83 @@ CI (`.github/workflows/ci.yml`) runs format, check, clippy (`-D warnings`), test
 | `TSP_PST_PASSWORD` (environment variable) | v0.1.39: the password of a password-protected PST, read by the PST diagnostic, by `--dry-run`, and by the PST export (v0.1.41). A protected PST is refused (exit code 2, nothing on standard output) unless it is set and matches; an unprotected PST ignores it. Never printed, and there is no command-line option. See Password-protected PSTs below. |
 
 The transitional `--oxmsg` (structural diagnostic) and `--extract` (alias of the default) flags were removed in M3g. Passing either is a command-line error.
+
+## The archive verifier (`--verify-archive`, v0.1.51)
+
+`tsp <archive dir> --verify-archive` starts at the root `folder.json`, follows every `children` list, reads every
+`metadata.json`, and checks what the files say against each other and against the files on disk. It never reads the
+source, writes nothing, and prints counts only: no name, path or value from the archive is printed, and a violation is
+located by its position (`3.1` is the second child of the fourth child of the root; `.a2` after a position is the third
+attachment record of that message). The directory is the one that holds the root `folder.json`, for example
+`C:\o.tester\tsp-tester`.
+
+```powershell
+tsp C:\o.tester\tsp-tester --verify-archive
+```
+
+What it checks:
+
+- **The tree.** `schema_version` is `1.0`, `kind` fits the place, `export_state` is `finished`, and no `.tsp-tmp` is left
+  beside the archive. A directory that holds a `folder.json` or `metadata.json` but is not in its parent's `children`
+  is a violation; a listed child without a directory is too. Other files (your own) are counted as `foreign_files` and
+  are not violations.
+- **Values.** Every closed-list value is in the registry (`src/vocab.rs`, tested against section 10 of the schema
+  document), and `status_reasons` follow the registry's order.
+- **Status rules** (schema section 8). A `failed` message has exactly `message_unreadable` and null sections; a message
+  at the nesting cap has exactly `embedded_depth_capped` and holds only `metadata.json`; `complete` has no reasons and no
+  attachment that was not extracted; `attachments_not_extracted` equals the number of such records and the reason
+  `attachments_not_extracted` is present exactly when it is above zero.
+- **Files.** Every recorded attachment file and kept body form (`body.html`, `body.rtf`, `body.txt`) exists with the
+  recorded size and SHA-256; `message.md` exists; nothing in `attachments/` or beside `metadata.json` is unrecorded.
+- **`content_sha256`.** Recomputed from the JSON of each message (schema section 9), by code that does not use the
+  writer's types, and compared with the recorded value.
+- **Counts against the plan.** The root `counts` are compared with counts re-derived from the tree. `folders`,
+  `messages`, `messages_failed`, `attachments_extracted` and `embedded_messages_extracted` are exact. For
+  `attachment_files_not_written` and `embedded_messages_not_extracted` the rule is: a record that was not extracted
+  counts as an embedded message not extracted when its reason is `embedded_unreadable` or `embedded_depth_capped`, and
+  as a file not written otherwise. The attachments inside an embedded message that could not be opened are not in the
+  archive, so a difference there is reported, not adjusted. `associated_items_skipped` cannot be derived and is printed
+  as recorded.
+- **The tree hash.** `verify_archive_tree_sha256` is the hash of the files `tsp` wrote (the formula of the export's
+  `export_tree_sha256`), so it can be compared with the hash of the run that wrote the archive.
+
+Output keys: `inventory=privacy_safe`, `input_kind=archive_verify`, `archive_schema_version`, `archive_tool_version`,
+`archive_export_state`, `archive_source_kind`, `folders_found`, `messages_found`, `messages_complete`,
+`messages_partial`, `messages_failed`, `embedded_messages_found`, `attachment_records_extracted`,
+`attachment_records_not_extracted`, `attachment_records_failed`, one `verify_archive_attachment_reason reason=<r>
+count=<n>` line per reason, `attachment_files_checked`, `attachment_bytes_checked`, `body_files_checked`,
+`foreign_files`, `content_hash_checked`, `content_hash_mismatch`, `plan_counts_mismatch` with one
+`verify_archive_count_mismatch field=<f> recorded=<a> found=<b>` line for each difference,
+`associated_items_skipped_recorded`, `verify_archive_tree_sha256`, one `verify_archive_violation class=<c> count=<n>`
+line per class found, up to 20 `verify_archive_at class=<c> position=<p>` lines, and `verify_archive_violations=<n>`.
+Only strings that are in the registry, or a short version-like token, are printed from the archive.
+
+The violation classes (closed; a test compares this list with the code):
+
+| Class | Meaning |
+|---|---|
+| `file_missing` | a file the archive records or requires (`folder.json`, `metadata.json`, `message.md`, an attachment, a kept body form) is not there |
+| `file_size_mismatch` | a recorded file has another size than its record says |
+| `file_hash_mismatch` | a recorded file has the recorded size and another SHA-256 |
+| `file_not_recorded` | a file or directory in `attachments/`, or a body form beside `metadata.json`, that no record names |
+| `entry_not_listed` | a message or folder directory that its parent's `folder.json` does not list |
+| `listed_entry_missing` | a child that a `folder.json` lists, or an extracted embedded message, has no directory |
+| `metadata_unparseable` | a `metadata.json` is not a JSON object |
+| `folder_unparseable` | a `folder.json` is not a JSON object |
+| `schema_version_unsupported` | a file's `schema_version` is not `1.0` |
+| `value_outside_vocabulary` | a closed-list value is not in the registry |
+| `status_inconsistent` | a status, reasons, record fields or kind contradict each other or their place |
+| `attachment_count_field_mismatch` | `attachments_not_extracted` is not the number of records that were not extracted |
+| `content_hash_mismatch` | `content_sha256` is not the hash of the message's own record |
+| `counts_mismatch` | the root `counts` differ from the counts re-derived from the tree (the fields are named in `verify_archive_count_mismatch` lines) |
+| `export_state_not_finished` | the root's `export_state` is `in_progress` |
+| `staging_left_over` | a `.tsp-tmp` directory is beside the archive |
+
+What it does not prove: that the archive matches its source (the dry run and `compare-trees.ps1` do that), that
+`message.md` matches its `metadata.json` (no hash of `message.md` is recorded), or that a `cid:` rewrite resolves
+(`tools/verify-cid-links.ps1` does). It shares `src/vocab.rs` with the writer, so the closed lists are not an independent
+check; the independent checks are `tools/check_content_hash_study.py --verify` for `content_sha256` and
+`tools/reconcile-attachments.ps1` for the attachment records.
 
 ## Password-protected PSTs (v0.1.39)
 

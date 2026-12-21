@@ -41,6 +41,7 @@
 | `stage.rs` | The staging area of the streamed export (M4h-0, option C: stage, then commit). |
 | `tests.rs` | Unit tests (moved unchanged from the former single-file `main.rs`). |
 | `verify.rs` | MSG differential verification (`--verify`): custom extraction versus `msg_parser`, field by field, plus the structural gates. |
+| `verify_archive.rs` | The archive read-back verifier (`--verify-archive`): checks an exported archive from the archive alone. |
 | `verify_attachments.rs` | Attachment payload differential (`--verify-attachments`, M4f-2c): for each top-level by-value attachment, the SHA-256 of the bytes the export would write (read through the export's own reader, [`MsgAttachments::open_data`], in chunks) against the SHA-256 of `msg_parser`'s `payload_bytes` for the same attachment. |
 | `verify_bodies.rs` | Content-preservation check (`--verify-bodies`, M4e-2c): does the Markdown the export writes keep every visible word of the HTML it was converted from, in order? |
 | `verify_deencap.rs` | De-encapsulation differential verification (`--verify-deencap`, M4e-1): the HTML the in-house MS-OXRTFEX de-encapsulation recovers, compared with `msg_parser`'s `html_from_rtf()` for the same `.msg` files. |

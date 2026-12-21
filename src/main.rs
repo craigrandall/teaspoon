@@ -37,6 +37,7 @@ mod stage;
 #[cfg(test)]
 mod tests;
 mod verify;
+mod verify_archive;
 mod verify_attachments;
 mod verify_bodies;
 mod verify_deencap;
@@ -57,6 +58,7 @@ use crate::pst::run_pst_diagnostic;
 use crate::pst_attachments::AnsiPstRefusal;
 use crate::pst_password::PasswordRefusal;
 use crate::verify::run_msg_verify;
+use crate::verify_archive::run_archive_verify;
 use crate::verify_attachments::run_attachments_verify;
 use crate::verify_bodies::run_bodies_verify;
 use crate::verify_deencap::run_deencap_verify;
@@ -76,6 +78,11 @@ const EXIT_REFUSED: i32 = 2;
 /// attachment (each is recorded as failed in the archive and counted in the report), when
 /// `--fail-on-loss` was given. Without that flag such an export exits 0.
 const EXIT_LOSS: i32 = 3;
+
+/// Exit status of `--verify-archive` when it found at least one violation (decision 26). 0 means
+/// a clean archive, and [`EXIT_ERROR`] means the verifier could not run (the input is not an
+/// archive).
+const EXIT_VERIFY_FAILED: i32 = 4;
 
 /// Added to an error whose chain holds an unexpected end of file, so a truncated input says so
 /// instead of ending with a bare I/O message. Content-free: it names no file.
@@ -141,6 +148,14 @@ fn run() -> Result<()> {
     if args.bakeoff_md {
         // The input is a directory of recovered HTML, not a mail container.
         return run_bakeoff(&args.input, args.bakeoff_dump.as_deref());
+    }
+
+    if args.verify_archive {
+        // The input is an archive directory, not a mail container.
+        return match run_archive_verify(&args.input)? {
+            true => Ok(()),
+            false => std::process::exit(EXIT_VERIFY_FAILED),
+        };
     }
 
     if let Some(out) = &args.out {
@@ -250,6 +265,10 @@ mod exit_status_tests {
         assert_ne!(EXIT_REFUSED, 0);
         assert_ne!(EXIT_LOSS, 0);
         assert_ne!(EXIT_LOSS, EXIT_ERROR);
+        assert_ne!(EXIT_VERIFY_FAILED, 0);
+        for other in [EXIT_ERROR, EXIT_REFUSED, EXIT_LOSS] {
+            assert_ne!(EXIT_VERIFY_FAILED, other);
+        }
         assert_ne!(EXIT_LOSS, EXIT_REFUSED);
         assert_eq!(EXIT_LOSS, 3);
     }

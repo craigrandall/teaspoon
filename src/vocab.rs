@@ -165,6 +165,99 @@ pub(crate) const RECIPIENT_TO: &str = "to";
 pub(crate) const RECIPIENT_CC: &str = "cc";
 pub(crate) const RECIPIENT_BCC: &str = "bcc";
 
+// The closed lists as arrays, in the registry's order, for a reader that validates an archive
+// (`verify_archive.rs`). A test compares each with section 10 of the schema document.
+
+pub(crate) const EXPORT_STATES: &[&str] = &[EXPORT_STATE_FINISHED, EXPORT_STATE_IN_PROGRESS];
+pub(crate) const STATUSES: &[&str] = &[STATUS_COMPLETE, STATUS_PARTIAL, STATUS_FAILED];
+pub(crate) const METADATA_KINDS: &[&str] = &[KIND_MESSAGE, KIND_EMBEDDED_MESSAGE];
+pub(crate) const FOLDER_KINDS: &[&str] = &[KIND_FOLDER, KIND_ARCHIVE_ROOT];
+pub(crate) const CHILD_KINDS: &[&str] = &[KIND_FOLDER, KIND_MESSAGE];
+pub(crate) const SOURCE_KINDS: &[&str] = &[SOURCE_MSG_FILE, SOURCE_MSG_DIRECTORY, SOURCE_PST_FILE];
+pub(crate) const HASH_SCOPES: &[&str] = &[HASH_SCOPE_FILE, HASH_SCOPE_MSG_LISTING];
+pub(crate) const STATUS_REASONS: &[&str] = &[
+    REASON_MESSAGE_UNREADABLE,
+    REASON_DEPTH_CAPPED,
+    REASON_RECIPIENTS_INCOMPLETE,
+    REASON_ATTACHMENTS_NOT_EXTRACTED,
+    REASON_BODY_FORM_UNREADABLE,
+    REASON_FORMATTED_BODIES_NOT_CONVERTED,
+];
+pub(crate) const ATTACHMENT_STATUSES: &[&str] = &[
+    ATTACHMENT_EXTRACTED,
+    ATTACHMENT_NOT_EXTRACTED,
+    ATTACHMENT_FAILED,
+];
+pub(crate) const ATTACHMENT_REASONS: &[&str] = &[
+    ATTACHMENT_REASON_DATA_STREAM_MISSING,
+    ATTACHMENT_REASON_DATA_READ_FAILED,
+    ATTACHMENT_REASON_DATA_LENGTH_MISMATCH,
+    ATTACHMENT_REASON_METHOD_NONE,
+    ATTACHMENT_REASON_BY_REFERENCE,
+    ATTACHMENT_REASON_OLE_OBJECT,
+    ATTACHMENT_REASON_EMBEDDED_UNREADABLE,
+    ATTACHMENT_REASON_EMBEDDED_UNSUPPORTED,
+    REASON_DEPTH_CAPPED,
+    ATTACHMENT_REASON_METHOD_UNRECOGNIZED,
+    ATTACHMENT_REASON_METHOD_UNREADABLE,
+];
+pub(crate) const METHODS: &[&str] = &[
+    METHOD_UNREADABLE,
+    METHOD_NONE,
+    METHOD_BY_VALUE,
+    METHOD_BY_REFERENCE,
+    METHOD_BY_REFERENCE_RESOLVE,
+    METHOD_BY_REFERENCE_ONLY,
+    METHOD_EMBEDDED_MESSAGE,
+    METHOD_OLE,
+    METHOD_UNRECOGNIZED,
+];
+pub(crate) const ADJUSTMENTS: &[&str] = &[
+    ADJUSTMENT_RESERVED_CHAR_REPLACED,
+    ADJUSTMENT_CONTROL_REMOVED,
+    ADJUSTMENT_INVISIBLE_REMOVED,
+    ADJUSTMENT_TRIMMED,
+    ADJUSTMENT_DEVICE_NAME_MANGLED,
+    ADJUSTMENT_TILDE_REPLACED,
+    ADJUSTMENT_EMPTY_FALLBACK,
+    ADJUSTMENT_TRUNCATED,
+    ADJUSTMENT_SUFFIXED,
+    ADJUSTMENT_DEPTH_CAPPED,
+    ADJUSTMENT_SPECIAL_NAME_PROTECTED,
+];
+pub(crate) const BODY_SOURCES: &[&str] = &[
+    BODY_SOURCE_NATIVE_HTML,
+    BODY_SOURCE_RTF_HTML,
+    BODY_SOURCE_PLAIN_TEXT,
+    BODY_SOURCE_NONE,
+];
+pub(crate) const PREPROCESSING: &[&str] = &[
+    PREPROCESSING_COMMENTS,
+    PREPROCESSING_STYLE,
+    PREPROCESSING_SCRIPT,
+    PREPROCESSING_TITLE,
+    PREPROCESSING_DOWNLEVEL_MARKERS,
+    PREPROCESSING_OFFICE_PARAGRAPH_TAGS,
+    PREPROCESSING_INVISIBLE_PADDING,
+];
+pub(crate) const ORIGINAL_FILES: &[&str] = &[BODY_HTML_NAME, BODY_RTF_NAME, BODY_TXT_NAME];
+pub(crate) const ORIGINAL_NOTES: &[&str] = &[NOTE_AS_STORED, NOTE_RECOVERED_FROM_RTF];
+pub(crate) const RTF_KINDS: &[&str] = &[
+    RTF_KIND_ENCAPSULATED_HTML,
+    RTF_KIND_ENCAPSULATED_TEXT,
+    RTF_KIND_PLAIN_RTF,
+    RTF_KIND_NOT_RTF,
+];
+pub(crate) const LOSS_REASONS: &[&str] = &[
+    LOSS_TABLES_FLATTENED,
+    LOSS_RTF_NOT_CONVERTED,
+    LOSS_UNDECODABLE_BYTES_REPLACED,
+    LOSS_INVISIBLE_PADDING_REMOVED,
+    LOSS_HTML_CONVERSION_FAILED,
+    LOSS_RTF_DECOMPRESSION_FAILED,
+];
+pub(crate) const RECIPIENT_KINDS: &[&str] = &[RECIPIENT_TO, RECIPIENT_CC, RECIPIENT_BCC];
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -417,6 +510,36 @@ mod tests {
                 values.iter().any(|v| v == value),
                 "PENDING names `{value}` for `{list}`, which the registry does not list"
             );
+        }
+    }
+
+    #[test]
+    fn the_list_arrays_equal_the_registry_in_order() {
+        let registry = registry();
+        let arrays: Vec<(&str, &[&str])> = vec![
+            ("root.export_state", EXPORT_STATES),
+            ("status", STATUSES),
+            ("metadata.kind", METADATA_KINDS),
+            ("folder.kind", FOLDER_KINDS),
+            ("children[].kind", CHILD_KINDS),
+            ("root.source.kind", SOURCE_KINDS),
+            ("root.source.sha256_scope", HASH_SCOPES),
+            ("status_reasons[]", STATUS_REASONS),
+            ("attachments[].status", ATTACHMENT_STATUSES),
+            ("attachments[].reason", ATTACHMENT_REASONS),
+            ("attachments[].method", METHODS),
+            ("adjustments[]", ADJUSTMENTS),
+            ("body.source", BODY_SOURCES),
+            ("body.preprocessing[]", PREPROCESSING),
+            ("body.originals[].file", ORIGINAL_FILES),
+            ("body.originals[].note", ORIGINAL_NOTES),
+            ("body.rtf_kind", RTF_KINDS),
+            ("body.loss[].reason", LOSS_REASONS),
+            ("envelope.recipients[].kind", RECIPIENT_KINDS),
+        ];
+        for (list, values) in arrays {
+            let expected: Vec<&str> = registry[list].iter().map(String::as_str).collect();
+            assert_eq!(values, expected.as_slice(), "the array for `{list}`");
         }
     }
 }
