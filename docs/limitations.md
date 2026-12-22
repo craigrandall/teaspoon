@@ -34,7 +34,7 @@ What is not exported, what is not shown, and what is not built, at tag `v0.1.51`
 
 ## Bodies and `cid:` links
 
-- The owner review of exported messages is pending, and only one invisible-padding run was removed where at least two were expected (unchecked).
+- The owner review of exported messages is pending (the [review protocol](verification/review-protocol.md) has not been run), and only one invisible-padding run was removed where at least two were expected (unchecked).
 - Native HTML has run on real data only through the PST (`crkb.pst`); the `.msg` corpus has none, so on `.msg` input it has only synthetic tests.
 - Not confirmed on real data: a string-typed `PidTagBodyHtml` (it is not read at all); `rtf_decompression_failed` (zero in the corpus); an RTF without encapsulated HTML (it falls back to the plain text and is recorded as `rtf_not_converted`; the RTF itself is not converted); and the content-preservation check on bodies from other producers. `--verify-bodies` checks the Markdown against the HTML after the export's own preprocessing, so text the preprocessing removes is not covered.
 - `cid:` images display from `message.md` only where the reference was rewritten to an extracted file; an unresolved reference stays as written. Not seen on real data: a percent-escaped, non-ASCII, or shared content ID, a `cid:` link inside an embedded message, and reference-style `cid:` links.

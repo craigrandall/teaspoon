@@ -1,6 +1,14 @@
 # M4 plan history (what changed, v2 to v4.35)
 
-*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, v4.41, v4.42, v4.43, v4.44, v4.45, v4.46, v4.47, v4.48, v4.49, v4.50, and v4.51. The newest entry stays in the plan.*
+*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, v4.41, v4.42, v4.43, v4.44, v4.45, v4.46, v4.47, v4.48, v4.49, v4.50, v4.51, and v4.52. The newest entry stays in the plan.*
+
+## What changed from v4.50
+
+1. **The verifier's Windows subset is recorded (decision 24).** `m4-results.md`, "The archive read-back verifier on Windows (v0.1.51, 2026-12-21)": 0 violations and 0 plan-count differences on the `.msg` corpus (34 messages, 3 embedded) and the tester (60 messages) exported at `0.1.51` and on the `0.1.48` export of `crkb.pst` (6,508 messages); the tree hash equals the export's; two runs identical; one deleted attachment gives exit 4; 181.2 s and 23 MB on `crkb.pst`; `0.1.51` exports equal to `0.1.50` except `tool_version` by `compare-trees.ps1`; `content_sha256` equal by `check_content_hash_study.py --verify`; 47 of 47 links by `verify-cid-links.ps1`. The corpus-gated test passed.
+2. **One finding, not fixed.** `reconcile-attachments.ps1` reports 4 false violations on the `.msg` corpus because it treats the record of an embedded message as a missing file (line 92); it had been run only on archives without embedded messages. `tools/README.md` and `limitations.md` say so, and `--verify-archive` covers embedded messages. Fixing the script is open and small (decision for the owner).
+3. **Not shown by real data.** Status rules on a failed message, a message past the nesting cap or an embedded message that could not be opened (no real archive has one), the three reasons added at `1.0`, a `0.1.51` export of `crkb.pst`, and `message.md` against `metadata.json`.
+4. **Documents changed.** `m4-results.md` (new section), `docs/status.md`, `docs/limitations.md`, `tools/README.md` (last-verified cells and the reconcile caveat), this plan, and the Confirmation of two ADRs (export output posture, archive schema freeze: "not yet confirmed" became the 2026-12-21 results). No code, no archive format, no `date` of an ADR and no decision changed.
+5. **Open in M4j:** the review protocol for private content. Open outside it: a full-disk run, the source-mismatch refusal by hand, and the BSD-3-Clause notice if a binary is attached to a release. Next: tag `v0.1.51` once this commit is green.
 
 ## What changed from v4.49
 

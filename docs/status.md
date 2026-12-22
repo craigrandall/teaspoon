@@ -29,6 +29,8 @@ The state at tag `v0.1.51` (`Cargo.toml` 0.1.51). This page states only what hol
 - **Verification.** `--verify`, `--verify-envelope`, `--verify-deencap`, `--verify-bodies`, and `--verify-attachments` compare the `.msg` side with `msg_parser` and print counts only. `msg_parser` is the oracle only: no default path calls it, there is no runtime fallback flag, and it stays a normal (non-dev) dependency because these harnesses ship in the binary. The PST envelope was compared with Classic Outlook's own reading, with scripts outside the crate (see [../tools/README.md](../tools/README.md)).
 - **Containment.** Every call into `outlook-pst` that can panic on a corrupt PST is contained and counted; `outlook-pst` is pinned `=1.2.0`.
 
+- **Review by eye.** The [review protocol for private content](verification/review-protocol.md) is written and has not been run; M4j stays open until it is.
+
 ## Not exported yet
 
 OLE objects and by-reference attachments (recorded as not extracted, with a reason), the remaining message properties (declared once in the root `scope`, `properties_not_preserved`), and, for a PST, embedded messages and OLE objects (the crate cannot read them).

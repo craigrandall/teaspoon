@@ -38,6 +38,8 @@ file, a script, or a command line) and clearing it afterwards.
   includes the input path. Archive content goes only into the directory named with `--out`. A
   credential the user supplies (a PST password, say), or anything derived from it, is never
   printed, logged, stored in the archive, or put in an error message.
+  Looking at exported content by eye follows the
+  [review protocol](verification/review-protocol.md).
 - **Loss is explicit.** An item that cannot be read, recognized, or resolved increments its own
   counter. Nothing is skipped silently.
 - **Never overwrite or delete what `tsp` did not generate.** Replacing its own files needs consent
