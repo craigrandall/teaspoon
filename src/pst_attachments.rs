@@ -118,6 +118,16 @@ pub(crate) fn open_unicode_pst(path: &Path) -> Result<UnicodePstFile> {
     }
 }
 
+/// True when the reader refused a by-value attachment only because its data is empty. A
+/// variable-length property with heap id 0 holds no bytes (MS-PST), `outlook-pst` returns it
+/// as a null value, and its by-value arm accepts binary data only. Classic Outlook saves such
+/// an attachment as a file of 0 bytes. The row's method is checked because the crate raises
+/// the same label for other methods.
+pub(crate) fn is_empty_by_value(label: &str, method: Option<i32>) -> bool {
+    method == Some(crate::shared::ATTACH_METHOD_BY_VALUE)
+        && label == "InvalidMessageObjectData(Null)"
+}
+
 /// True for the error labels that mean the attachment has no data to read: its data property is
 /// null (an empty value) or missing. Any other label is a read failure.
 pub(crate) fn is_missing_data_label(label: &str) -> bool {
@@ -231,6 +241,23 @@ mod tests {
         assert!(!is_missing_data_label("InvalidMessageObjectData(Binary)"));
         assert!(!is_missing_data_label("AttachmentMethodNotFound"));
         assert!(!is_missing_data_label("io_UnexpectedEof"));
+    }
+
+    #[test]
+    fn only_a_null_by_value_attachment_is_an_empty_file() {
+        let by_value = Some(crate::shared::ATTACH_METHOD_BY_VALUE);
+        let null = "InvalidMessageObjectData(Null)";
+        assert!(is_empty_by_value(null, by_value));
+        assert!(!is_empty_by_value(null, None));
+        assert!(!is_empty_by_value(null, Some(5)));
+        assert!(!is_empty_by_value(
+            "AttachmentMessageObjectDataNotFound",
+            by_value
+        ));
+        assert!(!is_empty_by_value(
+            "InvalidMessageObjectData(Binary)",
+            by_value
+        ));
     }
 
     #[test]

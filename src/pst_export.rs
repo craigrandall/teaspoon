@@ -47,8 +47,8 @@ use crate::model::{AttachmentInfo, BodyForms, MessageContent};
 use crate::oxmsg_decode::{PROP_INTERNET_CODEPAGE, PROP_MESSAGE_CODEPAGE};
 use crate::plan::SourceFolder;
 use crate::pst_attachments::{
-    AttachmentRow, attachment_rows, error_label, is_missing_data_label, open_attachment,
-    open_unicode_pst,
+    AttachmentRow, attachment_rows, error_label, is_empty_by_value, is_missing_data_label,
+    open_attachment, open_unicode_pst,
 };
 use crate::pst_envelope::{EnvelopeNotes, read_envelope};
 use crate::pst_names::ObjectNames;
@@ -312,13 +312,15 @@ pub(crate) struct PstAttachments {
 }
 
 impl PstAttachments {
-    /// The data of attachment `index`. A null or absent data property is `Missing`; any other
-    /// failure to read is `ReadFailed`. Both carry a content-free label of the crate's error.
+    /// The data of attachment `index`. A by-value attachment whose data is empty is a stream of
+    /// 0 bytes (see [`is_empty_by_value`]). Otherwise a null or absent data property is
+    /// `Missing` and any other failure to read is `ReadFailed`, both with a content-free label of
+    /// the crate's error.
     pub(crate) fn open_data(&mut self, index: usize) -> DataOpen<'_> {
         let Some(row) = self.rows.get(index) else {
             return DataOpen::Missing { label: None };
         };
-        let node = row.node;
+        let (node, method) = (row.node, row.method);
         let opened = run_contained(|| open_attachment(&self.message, node));
         let attachment = match opened {
             None => {
@@ -328,6 +330,13 @@ impl PstAttachments {
             }
             Some(Err(err)) => {
                 let label = error_label(&err);
+                if is_empty_by_value(&label, method) {
+                    self.current = None;
+                    return DataOpen::Stream {
+                        declared: 0,
+                        data: Box::new(std::io::empty()),
+                    };
+                }
                 return if is_missing_data_label(&label) {
                     DataOpen::Missing { label: Some(label) }
                 } else {

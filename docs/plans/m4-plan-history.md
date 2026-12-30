@@ -1,6 +1,13 @@
 # M4 plan history (what changed, v2 to v4.35)
 
-*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, v4.41, v4.42, v4.43, v4.44, v4.45, v4.46, v4.47, v4.48, v4.49, v4.50, v4.51, v4.52, and v4.53. The newest entry stays in the plan.*
+*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, v4.41, v4.42, v4.43, v4.44, v4.45, v4.46, v4.47, v4.48, v4.49, v4.50, v4.51, v4.52, v4.53, and v4.54. The newest entry stays in the plan.*
+
+## What changed from v4.52
+
+1. **M4j is closed.** The review protocol was run on 2026-12-29: 20 sampled items, no blocking failure (`m4-results.md`).
+2. **Not shown by real data.** High importance from `.msg` input and any non-default sensitivity. Follow-up: synthetic `.msg` fixtures, with non-Latin text.
+3. **Found, not fixed.** `message.md` drops text colour and highlighting with no loss record. Open: whether to count it (an optional field would be schema `1.1`; a new `loss` value would be `2.0`).
+4. **Documents changed.** `m4-results.md`, `limitations.md`, `status.md`, the protocol, the independent differential verification ADR, `tools/README.md`, this plan. `tools/review_sample.py` now marks `items.txt` private and counts rows with no verdict.
 
 ## What changed from v4.51
 
