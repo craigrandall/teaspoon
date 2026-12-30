@@ -139,7 +139,7 @@ def sample(out, archives):
         print(f"archive_{index + 1}_messages_considered={total}")
 
     out.mkdir(parents=True, exist_ok=True)
-    rows, lines, counts = [], [], {}
+    rows, lines, counts = [], ["PRIVATE: folder and file names. Do not share this file.", ""], {}
     for check, title in CHECKS.items():
         chosen = pick(eligible[check])
         counts[str(check)] = len(chosen)
@@ -172,6 +172,10 @@ def record(out):
     expected |= {(str(c), "0") for c, n in info["sampled"].items() if n == 0}
     if sorted((r.get("check"), r.get("item")) for r in rows) != sorted(expected):
         raise Refused("results.csv rows were added, removed or repeated")
+
+    blank = sum(not (r.get("verdict") or "").strip() for r in rows)
+    if blank:
+        raise Refused(f"{blank} rows have no verdict")
 
     for number, row in enumerate(rows, start=2):
         verdict = (row.get("verdict") or "").strip()

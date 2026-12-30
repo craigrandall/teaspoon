@@ -1,6 +1,14 @@
 # M4 plan history (what changed, v2 to v4.35)
 
-*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, v4.41, v4.42, v4.43, v4.44, v4.45, v4.46, v4.47, v4.48, v4.49, v4.50, v4.51, and v4.52. The newest entry stays in the plan.*
+*Moved unchanged from `docs/plans/m4-plan.md` at plans v4.35, v4.36, v4.37, v4.38, v4.39, v4.40, v4.41, v4.42, v4.43, v4.44, v4.45, v4.46, v4.47, v4.48, v4.49, v4.50, v4.51, v4.52, and v4.53. The newest entry stays in the plan.*
+
+## What changed from v4.51
+
+1. **The review protocol for private content is written (decision 27).** `docs/verification/review-protocol.md` and `tools/review_sample.py`, which samples messages from exported archives and tallies the verdicts, printing no path, name or content.
+2. **M4j closes after the protocol has been run, not when it is written.**
+3. **Not yet run.** No real archive has been sampled, and no result is recorded. The script was tried only on constructed trees on Linux.
+4. **Documents changed.** The new protocol, `tools/README.md`, `docs/CONTRIBUTING.md`, `docs/status.md`, `docs/limitations.md`, this plan. No code in `src/`, no archive format, no ADR.
+5. **Open in M4j:** the protocol run, then a dated evidence line in the Confirmation of the [independent differential verification ADR](../../ADRs/independent-differential-verification.md).
 
 ## What changed from v4.50
 

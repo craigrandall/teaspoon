@@ -1735,3 +1735,33 @@ For every archive 0 messages failed, 0 foreign files, 0 `content_sha256` mismatc
 - `reconcile-attachments.ps1`: tester 84 records, 25,293,058 bytes, 0 violations; `crkb.pst` 7,016 records, 5,991,077,209 bytes, 0 violations. **On the `.msg` corpus it printed `reconcile_gate_violations=4`**: 3 `reconcile_extracted_file_missing` and 1 `reconcile_root_extracted_mismatch` (33 extracted records against the root's 32). The corpus has 3 embedded messages. The script tests every extracted record's file with `-PathType Leaf` (line 92), and an embedded-message record names a directory, so the 3 are not missing files; 33 is 30 by-value files in top-level messages plus those 3 records, and the root's 32 also counts the 2 by-value files inside embedded messages, which the script does not visit. The verifier, which follows embedded messages, reports 0 violations and re-derives 32. The script had been run only on the tester and `crkb.pst`, which have no embedded messages; it is not changed, and `tools/README.md` says not to use it on an archive with embedded messages.
 
 **What this does and does not show.** It shows that on these three real archives the verifier finds 0 violations, that its counts, its tree hash and its `content_sha256` agree with the export report and with two independent scripts, that it fails with the right class and exit status when a file is removed, that it is repeatable and writes nothing, that it reads a `0.1.48` archive, and that it needs 23 MB for a 6.5 GB archive. It does not show: any status rule on a real failed message, a message past the nesting cap or an embedded message that could not be opened (none of the three archives has one, so those rules are exercised only by the synthetic tests); the three reasons added at `1.0` that no real file exercises; messages with status `partial` (the count was not recorded); a `0.1.51` export of `crkb.pst` (its archive is the `0.1.48` one; a fresh export was not repeated, per decision 24); `message.md` against `metadata.json`; a second producer; and anything about the verifier on another machine or volume.
+
+## Review by eye of private content (M4j, 2026-12-29)
+
+[review-protocol.md](review-protocol.md) run once by the owner on Windows. **Sampled, not reviewed:** 20 items in 13 distinct message directories, from three archives (the `.msg` corpus and tester exports at `0.1.51`, the `crkb.pst` export at `0.1.48`), with copies of the sources.
+
+Sampled review. Export tool_version: 0.1.48, 0.1.51. Archives: 3. Protocol commit: 564b109.
+
+| Check | Sampled | pass | fail | not_checkable | no_instance | Defects |
+|---|---|---|---|---|---|---|
+| 1 | 3 | 3 | 0 | 0 | 0 | none |
+| 2 | 3 | 3 | 0 | 0 | 0 | none |
+| 3 | 3 | 3 | 0 | 0 | 0 | none |
+| 4 | 3 | 3 | 0 | 0 | 0 | none |
+| 5 | 2 | 2 | 0 | 0 | 0 | none |
+| 6 | 3 | 3 | 0 | 0 | 0 | none |
+| 7 | 3 | 3 | 0 | 0 | 0 | none |
+
+Blocking failures: 0.
+
+Tree hashes (`verify_archive_tree_sha256`), in the order above:
+
+- `961738517aa5162cf09c0b894ead71f16f4993f8ffff4df7f98cfdde7dacbb8a`
+- `925ecef9fb53b4a6e0d0eb7702f27d4db5fe24746de0a1507c6ab63a85334f3f`
+- `9b8e0fbca063aed8b3933a16cee6730f042c6f707c774cddd03935b06c8f1728`
+
+**Verdicts changed after a recheck.** Four were first entered as `fail`. Three (check 4) had been judged from the wrong file or in viewers that do not load the archive's local images; all images displayed in a VS Code preview, offline, and each link resolved to a PNG or JPEG file. One (check 7) showed no difference from Classic Outlook on a second comparison of the same file.
+
+**Departures from the protocol.** An online Markdown converter was used in one attempt at check 4, and the worksheet's `items.txt` (folder names and subjects, which the owner states hold nothing sensitive) was attached to an AI chat. The protocol now forbids online tools by name.
+
+**Envelope values in the three archives** (counts): importance in the `.msg` corpus 0: 1, 1: 36; tester 0: 7, 1: 53; `crkb.pst` 1: 6,496, 2: 12. Sensitivity is absent or 0 in every message.
